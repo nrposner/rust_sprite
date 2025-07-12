@@ -331,10 +331,11 @@ pub fn find_possible_distribution(
     let mut final_vec = vec;
     final_vec.extend_from_slice(&params.fixed_responses);
     let final_sd = std_dev(&final_vec).unwrap_or(0.0);
+    let vec_mean = mean(&final_vec);
     Ok(DistributionResult {
         outcome: Outcome::Failure,
-        values: final_vec.clone(),
-        mean: mean(&final_vec),
+        values: final_vec,
+        mean: vec_mean,
         sd: final_sd,
         iterations: max_loops_sd,
     })
