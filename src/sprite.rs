@@ -250,11 +250,11 @@ pub struct DistributionResult {
     pub iterations: u32,
 }
 
-/// Iteratively adjusts a vector's values to match a target mean.
+/// Iteratively adjusts a vector's values to match a target mean
 ///
 /// This function randomly selects elements and nudges them up or down according
 /// to a list of possible values until the rounded mean of the full dataset
-/// matches the target.
+/// matches the target
 pub fn adjust_mean(
     vec: &mut [f64],
     fixed_vals: &[f64],
@@ -268,53 +268,54 @@ pub fn adjust_mean(
         return Err("Cannot adjust mean with no possible values.".to_string());
     }
 
+    let sum_fixed: f64 = fixed_vals.iter().sum();
+    let len_fixed = fixed_vals.len();
+    let total_len = vec.len() + len_fixed;
+
     for _ in 0..max_iter {
-        let mut full_vec = vec.to_owned();
-        full_vec.extend_from_slice(fixed_vals);
-        let current_mean = mean(&full_vec);
+        let sum_vec: f64 = vec.iter().sum();
+        let current_mean = (sum_vec + sum_fixed) / total_len as f64;
 
         if equalish(rust_round(current_mean, m_prec), target_mean) {
             return Ok(()); // Success
         }
 
         let increase_mean = current_mean < target_mean;
-        
         let min_poss_val = poss_values[0];
         let max_poss_val = poss_values[poss_values.len() - 1];
 
-        // Find indices of elements in `vec` that can be bumped.
-        let possible_bump_indices: Vec<usize> = vec
-            .iter()
-            .enumerate()
-            .filter(|&(_, &val)| {
-                if increase_mean { val < max_poss_val } else { val > min_poss_val }
-            })
-            .map(|(i, _)| i)
-            .collect();
+        // A reasonable number of attempts to find a valid value to bump
+        let max_attempts = vec.len().max(1) * 4;
+        let mut changed = false;
 
-        if possible_bump_indices.is_empty() {
-            // No more values can be adjusted in the desired direction.
-            // Break the loop and let the final error handle it.
-            break;
-        }
+        for _ in 0..max_attempts {
+            let index_to_try = rng.random_range(0..vec.len());
+            let current_val = vec[index_to_try];
 
-        // Randomly select an index to change.
-        if let Some(&index_to_bump) = possible_bump_indices.choose(rng) {
-            let current_val = vec[index_to_bump];
-            
-            // Find the position of the current value in the `poss_values` list.
-            if let Some(pos) = poss_values.iter().position(|&p| equalish(p, current_val)) {
-                let new_pos = if increase_mean { pos + 1 } else { pos.saturating_sub(1) };
-                
-                // Get the new value and update the vector.
-                if let Some(&new_val) = poss_values.get(new_pos) {
-                    vec[index_to_bump] = new_val;
+            let is_valid_to_bump = if increase_mean {
+                current_val < max_poss_val
+            } else {
+                current_val > min_poss_val
+            };
+
+            if is_valid_to_bump {
+                if let Some(pos) = poss_values.iter().position(|&p| equalish(p, current_val)) {
+                    let new_pos = if increase_mean { pos + 1 } else { pos.saturating_sub(1) };
+                    if let Some(&new_val) = poss_values.get(new_pos) {
+                        vec[index_to_try] = new_val;
+                        changed = true;
+                        break; // Found a valid change, break from attempt loop
+                    }
                 }
             }
         }
+
+        if !changed {
+            // If after many attempts we couldn't find a value to change, we're probably stuck
+            break;
+        }
     }
 
-    // If the loop finishes without success, return an error.
     let err_msg = if !fixed_vals.is_empty() {
         "Couldn't initialize data with correct mean. This *might* be because the restrictions cannot be satisfied."
     } else {
