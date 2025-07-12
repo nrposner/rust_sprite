@@ -447,10 +447,10 @@ pub fn shift_values(vec: &mut [f64], params: &SpriteParameters, rng: &mut impl R
 
     for _ in 0..max_attempts {
         // Randomly sample two distinct indices
-        let i = rng.gen_range(0..vec.len());
-        let mut j = rng.gen_range(0..vec.len());
+        let i = rng.random_range(0..vec.len());
+        let mut j = rng.random_range(0..vec.len());
         while i == j {
-            j = rng.gen_range(0..vec.len());
+            j = rng.random_range(0..vec.len());
         }
 
         let val1 = vec[i];
