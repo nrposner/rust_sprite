@@ -430,7 +430,6 @@ pub fn find_possible_distributions(
 /// while keeping the mean approximately constant.
 ///
 /// This is a core part of the SPRITE algorithm's search process.
-#[allow(clippy::too_many_arguments)]
 pub fn shift_values(vec: &mut [f64], params: &SpriteParameters, rng: &mut impl Rng) -> bool {
 
     let mut full_vec = vec.to_owned();
