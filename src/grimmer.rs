@@ -1,6 +1,3 @@
-//! A place to store the GRIMMER and helper functions in Rust, copied over from scrutipy 
-
-
 use core::f64;
 
 //  146-148, 150, 169-171, 173, 180, 186, 198-201, 204-211, 217-219
