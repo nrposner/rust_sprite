@@ -492,7 +492,7 @@ pub fn adjust_mean(
         let possible_bump_indices: Vec<usize> = vec
             .iter()
             .enumerate()
-            .filter(|(_, &val)| {
+            .filter(|&(_, &val)| {
                 if increase_mean { val < max_poss_val } else { val > min_poss_val }
             })
             .map(|(i, _)| i)
