@@ -1,15 +1,10 @@
 use core::f64;
-
-//  146-148, 150, 169-171, 173, 180, 186, 198-201, 204-211, 217-219
-const EPS: f64 = f64::EPSILON;
-
 use regex::Regex;
-// 124-125, 127-128, 130-132, 134-138
-const FUZZ_VALUE: f64 = 1e-12;
-
 use std::num::ParseFloatError;
-
 use thiserror::Error;
+
+const EPS: f64 = f64::EPSILON;
+const FUZZ_VALUE: f64 = 1e-12;
 // bool params in this case takes show_reason, default false, and symmetric, default false
 // no getting around it, the original contains lots of arguments, even if we condense the bools
 // into a vec, we still have 8
