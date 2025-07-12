@@ -260,6 +260,7 @@ pub fn find_possible_distribution(
     params: &SpriteParameters,
     rng: &mut impl Rng,
 ) -> Result<DistributionResult, String> {
+
     let r_n = params.n_obs - params.n_fixed as u32;
     if params.possible_values.is_empty() && r_n > 0 {
         return Err("No possible values to sample from for initialization.".to_string());
@@ -275,21 +276,35 @@ pub fn find_possible_distribution(
     let max_loops_sd = (params.n_obs * (params.possible_values.len().pow(2) as u32)).clamp(MAX_DELTA_LOOPS_LOWER, MAX_DELTA_LOOPS_UPPER);
     let granule_sd = (0.1f64.powi(params.sd_prec)) / 2.0 + DUST;
 
+    let sum_fixed: f64 = params.fixed_responses.iter().sum();
+    let len_fixed: usize = params.fixed_responses.len();
+
     for i in 1..=max_loops_sd {
-        let mut full_vec = vec.clone();
-        full_vec.extend_from_slice(&params.fixed_responses);
+
+        let sum_vec: f64 = vec.iter().sum();
+        let len_vec: usize = vec.len();
+        let total_len = len_vec + len_fixed;
+        let total_sum = sum_vec + sum_fixed;
+        let combined_mean = total_sum / total_len as f64;
+
+       // Check for success
+        let sum_sq_diff_vec: f64 = vec.iter().map(|&v| (v - combined_mean).powi(2)).sum();
+        let sum_sq_diff_fixed: f64 = params.fixed_responses.iter().map(|&v| (v - combined_mean).powi(2)).sum();
         
-        // Check for success
-        if let Some(current_sd) = std_dev(&full_vec) {
-            if (current_sd - params.sd).abs() <= granule_sd {
-                return Ok(DistributionResult {
-                    outcome: Outcome::Success,
-                    values: full_vec.clone(),
-                    mean: mean(&full_vec),
-                    sd: current_sd,
-                    iterations: i,
-                });
-            }
+        let variance = (sum_sq_diff_vec + sum_sq_diff_fixed) / (total_len - 1) as f64;
+        let current_sd = variance.sqrt();
+        
+        if (current_sd - params.sd).abs() <= granule_sd {
+            // Only now, on success, do we allocate the final vector.
+            let mut full_vec = vec.clone();
+            full_vec.extend_from_slice(&params.fixed_responses);
+            return Ok(DistributionResult {
+                outcome: Outcome::Success,
+                values: full_vec,
+                mean: combined_mean,
+                sd: current_sd,
+                iterations: i,
+            });
         }
 
         // --- Main Loop Logic ---
