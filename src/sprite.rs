@@ -431,22 +431,28 @@ pub fn find_possible_distributions(
 ///
 /// This is a core part of the SPRITE algorithm's search process.
 pub fn shift_values(vec: &mut [f64], params: &SpriteParameters, rng: &mut impl Rng) -> bool {
-
-    let mut full_vec = vec.to_owned();
-    full_vec.extend_from_slice(&params.fixed_responses);
-    let current_sd = match std_dev(&full_vec) { Some(sd) => sd, None => return false };
+    // In-place SD calculation
+    let sum_vec: f64 = vec.iter().sum();
+    let sum_fixed: f64 = params.fixed_responses.iter().sum();
+    let total_len = vec.len() + params.fixed_responses.len();
+    let combined_mean = (sum_vec + sum_fixed) / total_len as f64;
+    let sum_sq_diff_vec: f64 = vec.iter().map(|&v| (v - combined_mean).powi(2)).sum();
+    let sum_sq_diff_fixed: f64 = params.fixed_responses.iter().map(|&v| (v - combined_mean).powi(2)).sum();
+    let variance = (sum_sq_diff_vec + sum_sq_diff_fixed) / (total_len - 1) as f64;
+    let current_sd = variance.sqrt();
     let increase_sd = current_sd < params.sd;
 
-    let mut possible_swaps = Vec::new();
-    for i in 0..vec.len() {
-        for j in 0..vec.len() {
-            if i == j { continue; }
-            possible_swaps.push((i, j));
-        }
-    }
-    possible_swaps.shuffle(rng);
+    // A reasonable number of attempts to find a valid swap
+    let max_attempts = vec.len() * 4; 
 
-    for (i, j) in possible_swaps {
+    for _ in 0..max_attempts {
+        // Randomly sample two distinct indices
+        let i = rng.gen_range(0..vec.len());
+        let mut j = rng.gen_range(0..vec.len());
+        while i == j {
+            j = rng.gen_range(0..vec.len());
+        }
+
         let val1 = vec[i];
         let val2 = vec[j];
 
