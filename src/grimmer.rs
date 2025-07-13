@@ -6,12 +6,8 @@ use thiserror::Error;
 use bigdecimal::{BigDecimal, FromPrimitive, ToPrimitive, Zero, Pow};
 use std::str::FromStr;
 
-use std::cmp::{max, Ordering};
-use rand::prelude::SliceRandom;
-use statrs::statistics::Statistics;
-use std::iter::once;
 
-const EPS: f64 = f64::EPSILON;
+const _EPS: f64 = f64::EPSILON;
 const FUZZ_VALUE: f64 = 1e-12;
 // bool params in this case takes show_reason, default false, and symmetric, default false
 // no getting around it, the original contains lots of arguments, even if we condense the bools
