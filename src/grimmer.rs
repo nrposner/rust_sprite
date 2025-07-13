@@ -75,10 +75,9 @@ pub fn grimmer_scalar(
     
     // [BigDecimal] Calculate sd bounds using decimal math.
     // let p10 = BigDecimal::from(10).exp(digits_sd as i64 + 1);
-
     // let p10 = Pow::pow(BigDecimal::from(10), digits_sd as i64 + 1);
-    let p10 = Pow::pow(10u32, digits_sd as u32 + 1);
 
+    let p10 = Pow::pow(10u32, digits_sd as u32 + 1);
 
     let p10_frac = BigDecimal::from(5) / p10;
     let sd_lower = (&sd_bd - &p10_frac).max(BigDecimal::zero());
