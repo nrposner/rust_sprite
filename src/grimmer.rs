@@ -50,12 +50,15 @@ pub fn grimmer_scalar(
         todo!("GRIMMER for items > 1 is not yet implemented");
     };
 
+    dbg!("The SD is {}", sd);
+
     let show_rec: bool = bool_params[1];
     let symmetric: bool = bool_params[2];
 
     // Pass-through to GRIM test, which is assumed to be correct.
     if let Ok(GrimReturn::Bool(false)) = grim_scalar_rust(x, n, bool_params.clone(), items, rounding, threshold, tolerance) {
         if show_rec { println!("{x} is GRIM inconsistent"); }
+        dbg!("We fail GRIM at line 61, the mean is not GRIM: {}", x);
         return false;
     };
 
@@ -95,6 +98,7 @@ pub fn grimmer_scalar(
 
     if !pass_test1 {
         if show_rec { println!("Failed test 1"); }
+        dbg!("We failed test 1");
         return false;
     };
     
@@ -122,8 +126,8 @@ pub fn grimmer_scalar(
     if !pass_test2 {
         if show_rec {
             println!("Failed test 2");
-            return false;
         };
+        dbg!("We failed test 2");
         return false;
     }
 
@@ -145,8 +149,8 @@ pub fn grimmer_scalar(
     if !pass_test3 {
         if show_rec {
             println!("Failed test 3");
-            return false;
         };
+        dbg!("We failed test 3");
         return false;
     }
 
@@ -790,15 +794,20 @@ pub fn grim_scalar_rust(
 
     // let mut x_num: f64 = x.parse()?;
 
+    dbg!("The mean is {}", x);
     let Ok(mut x_num): Result<f64, ParseFloatError> = x.parse() else {
+        dbg!("We failed to parse the mean {}", x);
         return Err(GrimScalarError::ParseFloatError)
     };
 
     //let mut digits: i32 = decimal_places_scalar(Some(x), ".").unwrap();
 
     let Some(mut digits): Option<i32> = decimal_places_scalar(Some(x), ".") else {
+        dbg!("We failed to get the number of decimals of the mean {}", x);
         return Err(GrimScalarError::DecimalNullError("".to_string()));
     };
+
+    dbg!("We successfully got the number of digits");
 
     if percent {
         x_num /= 100.0;

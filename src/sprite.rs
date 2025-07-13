@@ -71,19 +71,17 @@ pub fn set_parameters(
     let sd_prec = sd_prec.unwrap_or_else(|| decimal_places_scalar(Some(&mean.to_string()), ".").unwrap());
 
     if !dont_test {
-        if (n_obs * n_items) as f64 <= 10.0f64.powi(m_prec) {
-            let grim_result = grim_scalar_rust(
-                &mean.to_string(), n_obs, vec![false, false, false], n_items,
-                "up_or_down", 5.0, f64::EPSILON.sqrt(),
-            );
-            let consistent = match grim_result {
-                Ok(GrimReturn::Bool(b)) => b,
-                Ok(GrimReturn::List(b, _, _, _, _, _)) => b,
-                Err(_) => false, // Treat error as inconsistency
-            };
-            if !consistent {
-                return Err(ParameterError::Consistency("Mean fails GRIM test.".to_string()));
-            }
+        let grim_result = grim_scalar_rust(
+            &mean.to_string(), n_obs, vec![false, false, false], n_items,
+            "up_or_down", 5.0, f64::EPSILON.sqrt(),
+        );
+        let consistent = match grim_result {
+            Ok(GrimReturn::Bool(b)) => b,
+            Ok(GrimReturn::List(b, _, _, _, _, _)) => b,
+            Err(_) => false, // Treat error as inconsistency
+        };
+        if !consistent {
+            return Err(ParameterError::Consistency("Mean fails GRIM test.".to_string()));
         }
         
         let grimmer_consistent = grimmer_scalar(
@@ -685,7 +683,6 @@ pub fn rle<T: PartialEq + Copy>(data: &[T]) -> Option<Rle<T>> {
 pub mod tests {
     use super::*;
     use rand::rngs::StdRng;
-    use std::env::set_var;
 
 
     // #[test]
