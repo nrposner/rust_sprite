@@ -34,6 +34,62 @@ pub fn std_dev(data: &[f64]) -> Option<f64> {
 }
 
 fn run_sprite_benchmark(c: &mut Criterion) {
+    c.bench_function("find_5_distributions_with_setup", |b| {
+        b.iter(|| {
+            let params = set_parameters(4.77, 3.2031, 100, 0, 10, None, None, 1, None, RestrictionsOption::Default, false).unwrap();
+            
+            let mut rng = StdRng::seed_from_u64(42);
+
+            find_possible_distributions(
+                black_box(&params), 
+                black_box(5), 
+                black_box(false), 
+                &mut rng
+            )
+        })
+    });
+    c.bench_function("find_30_distributions_with_setup", |b| {
+        b.iter(|| {
+            let params = set_parameters(4.77, 3.2031, 100, 0, 10, None, None, 1, None, RestrictionsOption::Default, false).unwrap();
+            
+            let mut rng = StdRng::seed_from_u64(42);
+
+            find_possible_distributions(
+                black_box(&params), 
+                black_box(30), 
+                black_box(false), 
+                &mut rng
+            )
+        })
+    });
+    c.bench_function("find_5_distributions_with_setup_300", |b| {
+        b.iter(|| {
+            let params = set_parameters(4.7367, 3.0788, 300, 0, 10, None, None, 1, None, RestrictionsOption::Default, false).unwrap();
+            
+            let mut rng = StdRng::seed_from_u64(42);
+
+            find_possible_distributions(
+                black_box(&params), 
+                black_box(5), 
+                black_box(false), 
+                &mut rng
+            )
+        })
+    });
+    c.bench_function("find_30_distributions_with_setup_300", |b| {
+        b.iter(|| {
+            let params = set_parameters(4.7367, 3.0788, 300, 0, 10, None, None, 1, None, RestrictionsOption::Default, false).unwrap();
+            
+            let mut rng = StdRng::seed_from_u64(42);
+
+            find_possible_distributions(
+                black_box(&params), 
+                black_box(30), 
+                black_box(false), 
+                &mut rng
+            )
+        })
+    });
 
     c.bench_function("find_100_distributions_with_setup_300x2", |b| {
         b.iter(|| {
