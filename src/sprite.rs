@@ -1,6 +1,6 @@
 //! Creating a space to experiment with a Rust translation of SPRITE
 
-use std::cmp::max;
+use std::cmp::{max, Ordering};
 use crate::grimmer::{decimal_places_scalar, grim_scalar_rust, grimmer_scalar, rust_round, GrimReturn};
 use crate::sprite_types::{RestrictionsOption, RestrictionsMinimum, OccurrenceConstraints};
 use core::f64;
@@ -9,6 +9,12 @@ use std::iter::once;
 use statrs::statistics::Statistics;
 use rand::prelude::*;
 use thiserror::Error;
+
+use bigdecimal::{BigDecimal, FromPrimitive, ToPrimitive, Zero, Pow};
+use std::str::FromStr;
+
+use rand::prelude::SliceRandom;
+
 
 // Loop iteration limits, u32 is a good choice for these counts.
 const MAX_DELTA_LOOPS_LOWER: u32 = 20_000;
@@ -170,7 +176,7 @@ pub fn sd_limits(n_obs: u32, mean: f64, min_val: i32, max_val: i32, sd_prec: Opt
         max(decimal_places_scalar(Some(&mean.to_string()), ".").unwrap() - 1, 0)
     );
 
-    let a_max = min_val;
+    let a_max = min_val as f64;
     let a_min = (mean * n_items as f64).floor()/n_items as f64;
     let b_max = [max_val as f64, min_val as f64 + 1.0, a_min + 1.0].iter().cloned().fold(f64::NEG_INFINITY, f64::max);
     let b_min = a_min + 1.0 / n_items as f64;
@@ -187,13 +193,21 @@ pub fn sd_limits(n_obs: u32, mean: f64, min_val: i32, max_val: i32, sd_prec: Opt
     // So poss_values should still be a flat vector?
     
 
-    let combined_vec_1: Vec<f64> = abm_internal(total, n_obs as f64, a_min, b_min);
+    let combined_vec_1: Vec<f64> = abm_internal(
+        &BigDecimal::from_f64(total).unwrap(), 
+        &BigDecimal::from(n_obs), 
+        &BigDecimal::from_f64(a_min).unwrap(),
+        &BigDecimal::from_f64(b_min).unwrap());
     
-    if rust_round(combined_vec_1.iter().sum::<f64>()/combined_vec_1.len() as f64, sd_prec) != rust_round(mean, sd_prec) {
+    if rust_round(combined_vec_1.iter().sum::<f64>() / combined_vec_1.len() as f64, sd_prec) != rust_round(mean, sd_prec) {
         panic!("Error in calculating range of possible standard deviations")
     }
 
-    let combined_vec_2: Vec<f64> = abm_internal(total, n_obs as f64, a_max as f64, b_max);
+    let combined_vec_2: Vec<f64> = abm_internal(
+                &BigDecimal::from_f64(total).unwrap(), 
+        &BigDecimal::from(n_obs), 
+        &BigDecimal::from_f64(a_max).unwrap(),
+        &BigDecimal::from_f64(b_max).unwrap());
     
     if rust_round(combined_vec_2.iter().sum::<f64>()/combined_vec_2.len() as f64, sd_prec) != rust_round(mean, sd_prec) {
         panic!("Error in calculating range of possible standard deviations")
@@ -202,35 +216,31 @@ pub fn sd_limits(n_obs: u32, mean: f64, min_val: i32, max_val: i32, sd_prec: Opt
     (rust_round(combined_vec_1.std_dev(), sd_prec), rust_round(combined_vec_2.std_dev(), sd_prec))
 }
 
-fn abm_internal(total: f64, n_obs: f64, a: f64, b: f64) -> Vec<f64>{
+fn abm_internal(total: &BigDecimal, n_obs: &BigDecimal, a: &BigDecimal, b: &BigDecimal) -> Vec<f64> {
+    // [BigDecimal] All calculations are now decimal-based.
+    let k1 = ((total - (n_obs * b)) / (a - b)).with_scale(0);
+    let k = k1.max(BigDecimal::from(1)).min(n_obs - BigDecimal::from(1));
+    
+    let k_floor = k.with_scale_round(10, bigdecimal::RoundingMode::Floor);
+    let n_minus_k = n_obs - &k_floor;
 
-    let k1 = rust_round((total - (n_obs * b)) / (a - b), 0);
-    let k = f64::min(f64::max(k1, 1.0), n_obs - 1.0);
+    let mut v = Vec::with_capacity(n_obs.to_usize().unwrap());
+    for _ in 0..k_floor.to_usize().unwrap() { v.push(a.clone()); }
+    for _ in 0..n_minus_k.to_usize().unwrap() { v.push(b.clone()); }
 
-    let mut v1 = vec![a; k.floor() as usize];
-    let mut v2 = vec![b; (n_obs - k).floor() as usize];
+    let current_sum: BigDecimal = v.iter().sum();
+    let diff = current_sum - total;
 
-    v2.append(&mut v1);
-
-    let diff = v2.iter().sum::<f64>() - total;
-
-    // assuming we're cmpletely overwriting the contents of the vector we made before, so I've
-    // disambiguated the variable names
-    //
-
-    let combined_vec: Vec<f64> = match diff < 0.0 {
-        true => vec![a; (k - 1.0).floor() as usize]
-            .into_iter()
-            .chain(once(a + diff.abs()))
-            .chain(vec![b; (n_obs - k).floor() as usize])
-            .collect(),
-        false => vec![a; k as usize]
-            .into_iter()
-            .chain(once(b - diff))
-            .chain(vec![b; (n_obs - k - 1.0).floor() as usize]).collect(),
-    };
-
-    combined_vec
+    if diff.is_zero() {
+        return v.iter().map(|i| i.to_f64().unwrap()).collect();
+        
+    }
+    
+    // Correction logic
+    if let Some(val_to_change) = v.iter_mut().find(|val| *val == a) {
+        *val_to_change -= diff;
+    }
+    v.iter().map(|i| i.to_f64().unwrap()).collect()
 }
 
 
