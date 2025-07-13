@@ -174,8 +174,12 @@ pub fn sd_limits(n_obs: u32, mean: f64, sd: f64, min_val: i32, max_val: i32, sd_
 
     let a_max = BigDecimal::from_i32(min_val).unwrap();
     let a_min = (&mean_bd * &n_items_bd).with_scale_round(0, bigdecimal::RoundingMode::Floor) / &n_items_bd;
-    let b_max_f64 = [max_val as f64, min_val as f64 + 1.0, a_min.to_f64().unwrap() + 1.0].iter().cloned().fold(f64::NEG_INFINITY, f64::max);
-    let b_max = BigDecimal::from_f64(b_max_f64).unwrap();
+
+    let b_max_cand1 = BigDecimal::from_i32(max_val).unwrap();
+    let b_max_cand2 = BigDecimal::from_i32(min_val + 1).unwrap();
+    let b_max_cand3 = &a_min + BigDecimal::from(1);
+    let b_max = std::cmp::max(b_max_cand1, std::cmp::max(b_max_cand2, b_max_cand3));
+
     let b_min = &a_min + (BigDecimal::from(1) / &n_items_bd);
     let total = (&mean_bd * &n_obs_bd * &n_items_bd).with_scale_round(0, bigdecimal::RoundingMode::HalfUp) / &n_items_bd;
 
