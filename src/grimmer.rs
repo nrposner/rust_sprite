@@ -68,13 +68,13 @@ pub fn grimmer_scalar(
 
     // [BigDecimal] Calculate the real sum and mean using decimal math.
     let sum = &x_bd * &n_items_bd;
-    let sum_real = sum.with_scale(0); // Round to 0 decimal places
+    let sum_real = sum.with_scale_round(0, bigdecimal::RoundingMode::HalfDown); // Round to 0 decimal places
     let x_real = &sum_real / &n_items_bd;
 
     let digits_sd = decimal_places_scalar(Some(sd), ".").unwrap();
     
     // [BigDecimal] Calculate sd bounds using decimal math.
-    // let p10 = BigDecimal::from(10).pow(digits_sd as i64 + 1);
+    // let p10 = BigDecimal::from(10).exp(digits_sd as i64 + 1);
 
     // let p10 = Pow::pow(BigDecimal::from(10), digits_sd as i64 + 1);
     let p10 = Pow::pow(10u32, digits_sd as u32 + 1);
@@ -92,7 +92,7 @@ pub fn grimmer_scalar(
     let sum_squares_upper = (&n_minus_1_bd * sd_upper.square() + &n_bd * x_real.square()) * &items_pow2_bd;
 
     // [BigDecimal] Use ceil() and floor() on BigDecimal.
-    let pass_test1 = sum_squares_lower.with_scale_round(10, bigdecimal::RoundingMode::Ceiling) <= sum_squares_upper.with_scale_round(10, bigdecimal::RoundingMode::Floor);
+    let pass_test1 = sum_squares_lower.with_scale_round(0, bigdecimal::RoundingMode::Ceiling) <= sum_squares_upper.with_scale_round(0, bigdecimal::RoundingMode::Floor);
 
     if !pass_test1 {
         if show_rec { println!("Failed test 1"); }
@@ -102,7 +102,7 @@ pub fn grimmer_scalar(
     // The rest of the logic involves converting back to f64 for the rerounding part,
     // as that logic is complex and less sensitive to the initial amplification.
     // The critical amplification step has been fixed.
-    let integers_possible: Vec<u32> = (sum_squares_lower.with_scale_round(10, bigdecimal::RoundingMode::Ceiling).to_u32().unwrap()..=sum_squares_upper.with_scale_round(10, bigdecimal::RoundingMode::Floor).to_u32().unwrap()).collect();
+    let integers_possible: Vec<u32> = (sum_squares_lower.with_scale_round(0, bigdecimal::RoundingMode::Ceiling).to_u32().unwrap()..=sum_squares_upper.with_scale_round(0, bigdecimal::RoundingMode::Floor).to_u32().unwrap()).collect();
     let x_real_f64 = x_real.to_f64().unwrap();
 
     let sd_predicted: Vec<f64> = integers_possible
