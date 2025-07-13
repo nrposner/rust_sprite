@@ -122,9 +122,45 @@ pub fn grimmer_scalar(
     let sd_dusted = dustify(sd_f64);
     let sd_rec_rounded_dusted: Vec<f64> = sd_rec_rounded.into_iter().flat_map(dustify).collect();
     let matches_sd: Vec<bool> = sd_dusted.iter().zip(sd_rec_rounded_dusted.iter()).map(|(i, sdr)| is_near(*i, *sdr, f64::EPSILON.powf(0.5))).collect();
-    
-    // ... rest of the function continues as before ...
-    true
+    let pass_test2: bool = matches_sd.iter().any(|&b| b);
+
+    if !pass_test2 {
+        if show_rec {
+            println!("Failed test 2");
+            return false;
+        };
+        return false;
+    }
+
+    let sum_parity = sum_real % BigDecimal::from(2);
+
+    let matches_parity: Vec<bool> = integers_possible
+        .iter()
+        .map(|&n| BigDecimal::from(n) % BigDecimal::from(2) == sum_parity)
+        .collect();
+
+    let matches_sd_and_parity: Vec<bool> = matches_sd
+        .iter()
+        .zip(matches_parity)
+        .map(|(s, p)| s & p)
+        .collect();
+
+    let pass_test3 = matches_sd_and_parity.iter().any(|&b| b);
+
+    if !pass_test3 {
+        if show_rec {
+            println!("Failed test 3");
+            return false;
+        };
+        return false;
+    }
+
+    if show_rec {
+        println!("Passed all tests");
+        true
+    } else {
+        true
+    }
 }
 
 
