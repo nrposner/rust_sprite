@@ -68,7 +68,7 @@ pub fn grimmer_scalar(
 
     // [BigDecimal] Calculate the real sum and mean using decimal math.
     let sum = &x_bd * &n_items_bd;
-    let sum_real = sum.with_scale_round(0, bigdecimal::RoundingMode::HalfDown); // Round to 0 decimal places
+    let sum_real = sum.with_scale_round(0, bigdecimal::RoundingMode::HalfUp); // Round to 0 decimal places
     let x_real = &sum_real / &n_items_bd;
 
     let digits_sd = decimal_places_scalar(Some(sd), ".").unwrap();
