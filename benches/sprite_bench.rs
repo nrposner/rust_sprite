@@ -119,21 +119,21 @@ fn run_sprite_benchmark(c: &mut Criterion) {
             )
         })
     });
-    c.bench_function("find_5000_distributions_with_setup_300x2", |b| {
-        b.iter(|| {
-            let params = set_parameters(9.4733, 6.1576, 300, 0, 20, None, None, 1, None, RestrictionsOption::Default, false).unwrap();
-
-            let mut rng = StdRng::seed_from_u64(42);
-
-            find_possible_distributions(
-                black_box(&params), 
-                black_box(5000), 
-                black_box(false), 
-                &mut rng
-            )
-        })
-    });
-    c.bench_function("find_5000_distributions_with_setup_1000x2", |b| {
+    // c.bench_function("find_5000_distributions_with_setup_300x2", |b| {
+    //     b.iter(|| {
+    //         let params = set_parameters(9.4733, 6.1576, 300, 0, 20, None, None, 1, None, RestrictionsOption::Default, false).unwrap();
+    //
+    //         let mut rng = StdRng::seed_from_u64(42);
+    //
+    //         find_possible_distributions(
+    //             black_box(&params), 
+    //             black_box(5000), 
+    //             black_box(false), 
+    //             &mut rng
+    //         )
+    //     })
+    // });
+    c.bench_function("find_1_distribution_with_setup_1000x2", |b| {
         b.iter(|| {
             let params = set_parameters(1.499, 0.500, 1000, 1, 2, None, Some(3), 1, None, RestrictionsOption::Default, false).unwrap();
 
@@ -199,21 +199,21 @@ fn run_sprite_benchmark(c: &mut Criterion) {
 //             )
 //         })
 //     });
-    // c.bench_function("find_50_distributions_with_setup_1000x100", |b| {
-    //     b.iter(|| {
-    //         let params = set_parameters(50.556457999999999, 29.150266999999999, 1231, 1, 100, None, None, 1, None, RestrictionsOption::Default, false).unwrap();
-    //         // let params = set_parameters(50.5565, 29.1503, 1231, 1, 100, None, None, 1, None, RestrictionsOption::Default, false).unwrap();
-    //
-    //         let mut rng = StdRng::seed_from_u64(42);
-    //
-    //         find_possible_distributions(
-    //             black_box(&params), 
-    //             black_box(50), 
-    //             black_box(false), 
-    //             &mut rng
-    //         )
-    //     })
-    // });
+    c.bench_function("find_5_distributions_with_setup_1000x100", |b| {
+        b.iter(|| {
+            let params = set_parameters(26.281, 14.6339, 1000, 1, 50, None, None, 1, None, RestrictionsOption::Default, false).unwrap();
+            // let params = set_parameters(50.5565, 29.1503, 1231, 1, 100, None, None, 1, None, RestrictionsOption::Default, false).unwrap();
+
+            let mut rng = StdRng::seed_from_u64(42);
+
+            find_possible_distributions(
+                black_box(&params), 
+                black_box(5), 
+                black_box(false), 
+                &mut rng
+            )
+        })
+    });
     // c.bench_function("find_500_distributions_with_setup_1000x100", |b| {
     //     b.iter(|| {
     //         let params = set_parameters(50.556457999999999, 29.150266999999999, 1231, 1, 100, None, None, 1, None, RestrictionsOption::Default, false).unwrap();

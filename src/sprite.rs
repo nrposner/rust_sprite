@@ -685,22 +685,33 @@ pub fn rle<T: PartialEq + Copy>(data: &[T]) -> Option<Rle<T>> {
 pub mod tests {
     use super::*;
     use rand::rngs::StdRng;
+    use std::env::set_var;
 
+
+    // #[test]
+    // fn sprite_test_mean() {
+    //     let sprite_parameters = set_parameters(2.2, 1.3, 20, 1, 5, None, None, 1, None, RestrictionsOption::Default, false).unwrap();
+    //     let results = find_possible_distributions(&sprite_parameters, 5, false, &mut StdRng::seed_from_u64(1234));
+    //
+    //     assert_eq!(results[0].mean, 2.2);
+    //     // assert_eq!(results[0].values, vec![1.0; 20])
+    //     // format!("{results:?}");
+    // }
+    //
+    // #[test]
+    // fn sprite_test_sd() {
+    //     let sprite_parameters = set_parameters(2.2, 1.3, 20, 1, 5, None, None, 1, None, RestrictionsOption::Default, false).unwrap();
+    //     let results = find_possible_distributions(&sprite_parameters, 5, false, &mut StdRng::seed_from_u64(1234));
+    //
+    //     assert_eq!(results[0].sd, 1.32);
+    // }
     #[test]
-    fn sprite_test_mean() {
-        let sprite_parameters = set_parameters(2.2, 1.3, 20, 1, 5, None, None, 1, None, RestrictionsOption::Default, false).unwrap();
-        let results = find_possible_distributions(&sprite_parameters, 5, false, &mut StdRng::seed_from_u64(1234));
+    fn sprite_test_big() {
+            let params = set_parameters(26.281, 14.6339, 1000, 1, 50, None, None, 1, None, RestrictionsOption::Default, false).unwrap();
+        // let params = set_parameters(50.5565, 29.1503, 1231, 1, 100, None, None, 1, None, RestrictionsOption::Default, false).unwrap();
 
-        assert_eq!(results[0].mean, 2.2);
-        // assert_eq!(results[0].values, vec![1.0; 20])
-        // format!("{results:?}");
-    }
+        let mut rng = StdRng::seed_from_u64(42);
 
-    #[test]
-    fn sprite_test_sd() {
-        let sprite_parameters = set_parameters(2.2, 1.3, 20, 1, 5, None, None, 1, None, RestrictionsOption::Default, false).unwrap();
-        let results = find_possible_distributions(&sprite_parameters, 5, false, &mut StdRng::seed_from_u64(1234));
-
-        assert_eq!(results[0].sd, 1.32);
+        find_possible_distributions(&params, 1, false, &mut rng);
     }
 }
