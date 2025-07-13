@@ -173,11 +173,11 @@ pub fn sd_limits(n_obs: u32, mean: f64, min_val: i32, max_val: i32, sd_prec_opt:
     let sd_prec: i32 = sd_prec_opt.unwrap_or_else(|| max(decimal_places_scalar(Some(&mean.to_string()), ".").unwrap() - 1, 0));
 
     let a_max = BigDecimal::from_i32(min_val).unwrap();
-    let a_min = (&mean_bd * &n_items_bd).with_scale_round(10, bigdecimal::RoundingMode::Floor) / &n_items_bd;
+    let a_min = (&mean_bd * &n_items_bd).with_scale_round(0, bigdecimal::RoundingMode::Floor) / &n_items_bd;
     let b_max_f64 = [max_val as f64, min_val as f64 + 1.0, a_min.to_f64().unwrap() + 1.0].iter().cloned().fold(f64::NEG_INFINITY, f64::max);
     let b_max = BigDecimal::from_f64(b_max_f64).unwrap();
     let b_min = &a_min + (BigDecimal::from(1) / &n_items_bd);
-    let total = (&mean_bd * &n_obs_bd * &n_items_bd).with_scale(0) / &n_items_bd;
+    let total = (&mean_bd * &n_obs_bd * &n_items_bd).with_scale_round(0, bigdecimal::RoundingMode::HalfUp) / &n_items_bd;
 
     // --- Min SD Calculation ---
     let vec_min_sd_bd = abm_internal(&total, &n_obs_bd, &a_min, &b_min);
@@ -241,10 +241,10 @@ pub fn sd_limits(n_obs: u32, mean: f64, min_val: i32, max_val: i32, sd_prec_opt:
 
 fn abm_internal(total: &BigDecimal, n_obs: &BigDecimal, a: &BigDecimal, b: &BigDecimal) -> Vec<f64> {
     // [BigDecimal] All calculations are now decimal-based.
-    let k1 = ((total - (n_obs * b)) / (a - b)).with_scale(0);
+    let k1 = ((total - (n_obs * b)) / (a - b)).with_scale_round(0, bigdecimal::RoundingMode::HalfUp);
     let k = k1.max(BigDecimal::from(1)).min(n_obs - BigDecimal::from(1));
     
-    let k_floor = k.with_scale_round(10, bigdecimal::RoundingMode::Floor);
+    let k_floor = k.with_scale_round(0, bigdecimal::RoundingMode::Floor);
     let n_minus_k = n_obs - &k_floor;
 
     let mut v = Vec::with_capacity(n_obs.to_usize().unwrap());
