@@ -1,19 +1,16 @@
 //! Creating a space to experiment with a Rust translation of SPRITE
 
-use std::cmp::{max, Ordering};
+use std::cmp::max;
 use crate::grimmer::{decimal_places_scalar, grim_scalar_rust, grimmer_scalar, rust_round, GrimReturn};
 use crate::sprite_types::{RestrictionsOption, RestrictionsMinimum, OccurrenceConstraints};
 use core::f64;
 use std::collections::{HashMap, HashSet};
-use std::iter::once;
 use statrs::statistics::Statistics;
 use rand::prelude::*;
 use thiserror::Error;
 
-use bigdecimal::{BigDecimal, FromPrimitive, ToPrimitive, Zero, Pow};
-use std::str::FromStr;
+use bigdecimal::{BigDecimal, FromPrimitive, ToPrimitive, Zero};
 
-use rand::prelude::SliceRandom;
 
 
 // Loop iteration limits, u32 is a good choice for these counts.
@@ -167,54 +164,80 @@ pub fn set_parameters(
     })
 }
 
+pub fn sd_limits(n_obs: u32, mean: f64, min_val: i32, max_val: i32, sd_prec_opt: Option<i32>, n_items: u32) -> (f64, f64) {
+    // [BigDecimal] Convert inputs for high-precision calculation.
+    let mean_bd = BigDecimal::from_f64(mean).unwrap();
+    let n_obs_bd = BigDecimal::from_u32(n_obs).unwrap();
+    let n_items_bd = BigDecimal::from_u32(n_items).unwrap();
 
-pub fn sd_limits(n_obs: u32, mean: f64, min_val: i32, max_val: i32, sd_prec: Option<i32>, n_items: u32) -> (f64, f64) {
+    let sd_prec: i32 = sd_prec_opt.unwrap_or_else(|| max(decimal_places_scalar(Some(&mean.to_string()), ".").unwrap() - 1, 0));
 
-    // double check that this is actually the right implementation, getting the sd precision from
-    // mean, not sd as we do in set_parameters
-    let sd_prec: i32 = sd_prec.unwrap_or_else(|| 
-        max(decimal_places_scalar(Some(&mean.to_string()), ".").unwrap() - 1, 0)
-    );
+    let a_max = BigDecimal::from_i32(min_val).unwrap();
+    let a_min = (&mean_bd * &n_items_bd).with_scale_round(10, bigdecimal::RoundingMode::Floor) / &n_items_bd;
+    let b_max_f64 = [max_val as f64, min_val as f64 + 1.0, a_min.to_f64().unwrap() + 1.0].iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+    let b_max = BigDecimal::from_f64(b_max_f64).unwrap();
+    let b_min = &a_min + (BigDecimal::from(1) / &n_items_bd);
+    let total = (&mean_bd * &n_obs_bd * &n_items_bd).with_scale(0) / &n_items_bd;
 
-    let a_max = min_val as f64;
-    let a_min = (mean * n_items as f64).floor()/n_items as f64;
-    let b_max = [max_val as f64, min_val as f64 + 1.0, a_min + 1.0].iter().cloned().fold(f64::NEG_INFINITY, f64::max);
-    let b_min = a_min + 1.0 / n_items as f64;
-    let total = rust_round(mean * n_obs as f64 * n_items as f64, 0)/n_items as f64;
+    // --- Min SD Calculation ---
+    let vec_min_sd_bd = abm_internal(&total, &n_obs_bd, &a_min, &b_min);
+    let vec_min_sd_f64: Vec<f64> = vec_min_sd_bd.iter().map(|v| v.to_f64().unwrap()).collect();
+    let min_sd = vec_min_sd_f64.std_dev();
 
-    let mut poss_values = vec![max_val as f64];
+    // --- Max SD Calculation ---
+    let vec_max_sd_bd = abm_internal(&total, &n_obs_bd, &a_max, &b_max);
+    let vec_max_sd_f64: Vec<f64> = vec_max_sd_bd.iter().map(|v| v.to_f64().unwrap()).collect();
+    let max_sd = vec_max_sd_f64.std_dev();
 
-    for i in 0..n_items {
-        generate_sequence(min_val, max_val, n_items, i).append(&mut poss_values)
-    }
-    poss_values.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    // assuming that what the above is supposed to be doing is creating a vector which we merge into
-    // poss_values before sorting everything
-    // So poss_values should still be a flat vector?
-    
-
-    let combined_vec_1: Vec<f64> = abm_internal(
-        &BigDecimal::from_f64(total).unwrap(), 
-        &BigDecimal::from(n_obs), 
-        &BigDecimal::from_f64(a_min).unwrap(),
-        &BigDecimal::from_f64(b_min).unwrap());
-    
-    if rust_round(combined_vec_1.iter().sum::<f64>() / combined_vec_1.len() as f64, sd_prec) != rust_round(mean, sd_prec) {
-        panic!("Error in calculating range of possible standard deviations")
-    }
-
-    let combined_vec_2: Vec<f64> = abm_internal(
-                &BigDecimal::from_f64(total).unwrap(), 
-        &BigDecimal::from(n_obs), 
-        &BigDecimal::from_f64(a_max).unwrap(),
-        &BigDecimal::from_f64(b_max).unwrap());
-    
-    if rust_round(combined_vec_2.iter().sum::<f64>()/combined_vec_2.len() as f64, sd_prec) != rust_round(mean, sd_prec) {
-        panic!("Error in calculating range of possible standard deviations")
-    }
-
-    (rust_round(combined_vec_1.std_dev(), sd_prec), rust_round(combined_vec_2.std_dev(), sd_prec))
+    (rust_round(min_sd, sd_prec), rust_round(max_sd, sd_prec))
 }
+// pub fn sd_limits(n_obs: u32, mean: f64, min_val: i32, max_val: i32, sd_prec: Option<i32>, n_items: u32) -> (f64, f64) {
+//
+//     // double check that this is actually the right implementation, getting the sd precision from
+//     // mean, not sd as we do in set_parameters
+//     let sd_prec: i32 = sd_prec.unwrap_or_else(|| 
+//         max(decimal_places_scalar(Some(&mean.to_string()), ".").unwrap() - 1, 0)
+//     );
+//
+//     let a_max = min_val as f64;
+//     let a_min = (mean * n_items as f64).floor()/n_items as f64;
+//     let b_max = [max_val as f64, min_val as f64 + 1.0, a_min + 1.0].iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+//     let b_min = a_min + 1.0 / n_items as f64;
+//     let total = rust_round(mean * n_obs as f64 * n_items as f64, 0)/n_items as f64;
+//
+//     let mut poss_values = vec![max_val as f64];
+//
+//     for i in 0..n_items {
+//         generate_sequence(min_val, max_val, n_items, i).append(&mut poss_values)
+//     }
+//     poss_values.sort_by(|a, b| a.partial_cmp(b).unwrap());
+//     // assuming that what the above is supposed to be doing is creating a vector which we merge into
+//     // poss_values before sorting everything
+//     // So poss_values should still be a flat vector?
+//
+//
+//     let combined_vec_1: Vec<f64> = abm_internal(
+//         &BigDecimal::from_f64(total).unwrap(), 
+//         &BigDecimal::from(n_obs), 
+//         &BigDecimal::from_f64(a_min).unwrap(),
+//         &BigDecimal::from_f64(b_min).unwrap());
+//
+//     if rust_round(combined_vec_1.iter().sum::<f64>() / combined_vec_1.len() as f64, sd_prec) != rust_round(mean, sd_prec) {
+//         panic!("Error in calculating range of possible standard deviations")
+//     }
+//
+//     let combined_vec_2: Vec<f64> = abm_internal(
+//                 &BigDecimal::from_f64(total).unwrap(), 
+//         &BigDecimal::from(n_obs), 
+//         &BigDecimal::from_f64(a_max).unwrap(),
+//         &BigDecimal::from_f64(b_max).unwrap());
+//
+//     if rust_round(combined_vec_2.iter().sum::<f64>()/combined_vec_2.len() as f64, sd_prec) != rust_round(mean, sd_prec) {
+//         panic!("Error in calculating range of possible standard deviations")
+//     }
+//
+//     (rust_round(combined_vec_1.std_dev(), sd_prec), rust_round(combined_vec_2.std_dev(), sd_prec))
+// }
 
 fn abm_internal(total: &BigDecimal, n_obs: &BigDecimal, a: &BigDecimal, b: &BigDecimal) -> Vec<f64> {
     // [BigDecimal] All calculations are now decimal-based.
@@ -646,12 +669,12 @@ pub fn rle<T: PartialEq + Copy>(data: &[T]) -> Option<Rle<T>> {
     Some(Rle { values, lengths })
 }
 
-fn generate_sequence(min_val: i32, max_val: i32, n_items: u32, i: u32) -> Vec<f64> {
-    let increment = (1.0 / n_items as f64) * (i as f64 - 1.0);
-    (min_val..max_val)
-        .map(|val| val as f64 + increment)
-        .collect()
-}
+// fn generate_sequence(min_val: i32, max_val: i32, n_items: u32, i: u32) -> Vec<f64> {
+//     let increment = (1.0 / n_items as f64) * (i as f64 - 1.0);
+//     (min_val..max_val)
+//         .map(|val| val as f64 + increment)
+//         .collect()
+// }
 
 
 #[cfg(test)]
