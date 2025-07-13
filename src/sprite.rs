@@ -95,7 +95,7 @@ pub fn set_parameters(
         }
     }
 
-    let sd_lims = sd_limits(n_obs, mean, min_val, max_val, Some(sd_prec), n_items);
+    let sd_lims = sd_limits(n_obs, mean, sd, min_val, max_val, Some(sd_prec), n_items);
     if !(sd >= sd_lims.0 && sd <= sd_lims.1) {
         return Err(ParameterError::InputValidation(format!("SD is outside the possible range: [{}, {}]", sd_lims.0, sd_lims.1)));
     }
@@ -164,13 +164,13 @@ pub fn set_parameters(
     })
 }
 
-pub fn sd_limits(n_obs: u32, mean: f64, min_val: i32, max_val: i32, sd_prec_opt: Option<i32>, n_items: u32) -> (f64, f64) {
+pub fn sd_limits(n_obs: u32, mean: f64, sd: f64, min_val: i32, max_val: i32, sd_prec_opt: Option<i32>, n_items: u32) -> (f64, f64) {
     // [BigDecimal] Convert inputs for high-precision calculation.
     let mean_bd = BigDecimal::from_f64(mean).unwrap();
     let n_obs_bd = BigDecimal::from_u32(n_obs).unwrap();
     let n_items_bd = BigDecimal::from_u32(n_items).unwrap();
 
-    let sd_prec: i32 = sd_prec_opt.unwrap_or_else(|| max(decimal_places_scalar(Some(&mean.to_string()), ".").unwrap() - 1, 0));
+    let sd_prec: i32 = sd_prec_opt.unwrap_or_else(|| max(decimal_places_scalar(Some(&sd.to_string()), ".").unwrap() - 1, 0));
 
     let a_max = BigDecimal::from_i32(min_val).unwrap();
     let a_min = (&mean_bd * &n_items_bd).with_scale_round(0, bigdecimal::RoundingMode::Floor) / &n_items_bd;
