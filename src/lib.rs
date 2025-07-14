@@ -25,7 +25,7 @@ fn rust_sprite(module: &Bound<'_, PyModule>) -> PyResult<()> {
 }
 
 #[pyfunction]
-#[pyo3(signature = (mean, sd, n_obs, min_val, max_val, n_items, restrictions_minimum, n_distributions, return_failures, m_prec=None, sd_prec=None, restrictions_exact=None, seed=None))]
+#[pyo3(signature = (mean, sd, n_obs, min_val, max_val, n_items, restrictions_minimum, n_distributions, return_failures, m_prec=None, sd_prec=None, restrictions_exact=None, seed=None, dont_test=false))]
 #[allow(clippy::too_many_arguments)]
 fn sprite_search(
     py: Python,
@@ -42,6 +42,7 @@ fn sprite_search(
     sd_prec: Option<i32>,
     restrictions_exact: Option<HashMap<String, usize>>,
     seed: Option<u64>,
+    dont_test: Option<bool>,
 ) -> PyResult<PyObject> {
 
     // --- 1. Parse Python arguments into Rust types ---
@@ -81,10 +82,12 @@ fn sprite_search(
             }
         };
 
+        let dont_test = dont_test.unwrap_or_default();
+
         // --- 2. Call `set_parameters` to validate inputs and create the params struct ---
         let params = set_parameters(
             mean, sd, n_obs, min_val, max_val, m_prec, sd_prec, n_items,
-            parsed_restrictions_exact, restrictions_minimum_opt, false,
+            parsed_restrictions_exact, restrictions_minimum_opt, dont_test,
         ).map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))?;
 
     // --- 3. Run the main distribution search ---
