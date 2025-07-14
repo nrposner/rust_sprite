@@ -328,6 +328,7 @@ pub fn find_possible_distribution(
     if params.possible_values.is_empty() && r_n > 0 {
         return Err("No possible values to sample from for initialization.".to_string());
     }
+
     let mut vec: Vec<f64> = (0..r_n)
         .map(|_| *params.possible_values.choose(rng).unwrap())
         .collect();
@@ -395,6 +396,7 @@ pub fn find_possible_distribution(
     final_vec.extend_from_slice(&params.fixed_responses);
     let final_sd = std_dev(&final_vec).unwrap_or(0.0);
     let vec_mean = mean(&final_vec);
+
     Ok(DistributionResult {
         outcome: Outcome::Failure,
         values: final_vec,
@@ -415,6 +417,7 @@ pub fn find_possible_distributions(
     return_failures: bool,
     rng: &mut impl Rng,
 ) -> Vec<DistributionResult> {
+
     let mut results: Vec<DistributionResult> = Vec::new();
     let mut unique_distributions = HashSet::<Vec<i64>>::new();
     let mut consecutive_failures = 0;
@@ -448,6 +451,7 @@ pub fn find_possible_distributions(
             Ok(mut res) => {
                 match res.outcome {
                     Outcome::Success => {
+
                         res.values.sort_by(|a, b| a.partial_cmp(b).unwrap());
                         // Convert to scaled integers for hashing
                         let hashable_values: Vec<i64> = res.values.iter().map(|v| (v * 1_000_000.0).round() as i64).collect();
@@ -457,6 +461,7 @@ pub fn find_possible_distributions(
                             results.push(res);
                             consecutive_failures = 0;
                             consecutive_duplicates = 0;
+
                         } else {
                             // This is a duplicate
                             consecutive_duplicates += 1;
@@ -470,6 +475,7 @@ pub fn find_possible_distributions(
                     }
                 }
             }
+
             Err(e) => {
                 // This indicates a fatal error in the setup, like mean adjustment failing.
                 eprintln!("Fatal error during distribution search: {e}");
@@ -494,6 +500,7 @@ pub fn find_possible_distributions(
 ///
 /// This is a core part of the SPRITE algorithm's search process.
 pub fn shift_values(vec: &mut [f64], params: &SpriteParameters, rng: &mut impl Rng) -> bool {
+
     // In-place SD calculation
     let sum_vec: f64 = vec.iter().sum();
     let sum_fixed: f64 = params.fixed_responses.iter().sum();
@@ -550,6 +557,7 @@ fn equalish(x: f64, y: f64) -> bool {
 /// Calculates the mean (average) of a slice of f64 values.
 /// Returns 0.0 if the slice is empty.
 pub fn mean(data: &[f64]) -> f64 {
+
     let sum: f64 = data.iter().sum();
     if data.is_empty() {
         0.0
@@ -561,6 +569,7 @@ pub fn mean(data: &[f64]) -> f64 {
 /// Calculates the sample standard deviation of a slice of f64 values.
 /// Returns `None` if the slice has fewer than two elements, as SD is not defined.
 pub fn std_dev(data: &[f64]) -> Option<f64> {
+
     let n = data.len();
     if n < 2 {
         return None;
@@ -578,6 +587,7 @@ pub fn std_dev(data: &[f64]) -> Option<f64> {
 /// Calculates the difference between adjacent elements in a slice.
 /// `diff(c(a, b, c))` in R is equivalent to `c(b-a, c-b)`.
 pub fn diff(data: &[f64]) -> Vec<f64> {
+
     if data.len() < 2 {
         return Vec::new();
     }
@@ -596,6 +606,7 @@ pub struct Rle<T> {
 /// It identifies consecutive runs of identical values and returns a struct
 /// containing the values and the length of each run.
 pub fn rle<T: PartialEq + Copy>(data: &[T]) -> Option<Rle<T>> {
+
     if data.is_empty() {
         return None;
     }
@@ -624,13 +635,6 @@ pub fn rle<T: PartialEq + Copy>(data: &[T]) -> Option<Rle<T>> {
     Some(Rle { values, lengths })
 }
 
-// fn generate_sequence(min_val: i32, max_val: i32, n_items: u32, i: u32) -> Vec<f64> {
-//     let increment = (1.0 / n_items as f64) * (i as f64 - 1.0);
-//     (min_val..max_val)
-//         .map(|val| val as f64 + increment)
-//         .collect()
-// }
-
 
 #[cfg(test)]
 pub mod tests {
@@ -638,23 +642,23 @@ pub mod tests {
     use rand::rngs::StdRng;
 
 
-    // #[test]
-    // fn sprite_test_mean() {
-    //     let sprite_parameters = set_parameters(2.2, 1.3, 20, 1, 5, None, None, 1, None, RestrictionsOption::Default, false).unwrap();
-    //     let results = find_possible_distributions(&sprite_parameters, 5, false, &mut StdRng::seed_from_u64(1234));
-    //
-    //     assert_eq!(results[0].mean, 2.2);
-    //     // assert_eq!(results[0].values, vec![1.0; 20])
-    //     // format!("{results:?}");
-    // }
-    //
-    // #[test]
-    // fn sprite_test_sd() {
-    //     let sprite_parameters = set_parameters(2.2, 1.3, 20, 1, 5, None, None, 1, None, RestrictionsOption::Default, false).unwrap();
-    //     let results = find_possible_distributions(&sprite_parameters, 5, false, &mut StdRng::seed_from_u64(1234));
-    //
-    //     assert_eq!(results[0].sd, 1.32);
-    // }
+    #[test]
+    fn sprite_test_mean() {
+        let sprite_parameters = set_parameters(2.2, 1.3, 20, 1, 5, None, None, 1, None, RestrictionsOption::Default, false).unwrap();
+        let results = find_possible_distributions(&sprite_parameters, 5, false, &mut StdRng::seed_from_u64(1234));
+
+        assert_eq!(results[0].mean, 2.2);
+        // assert_eq!(results[0].values, vec![1.0; 20])
+        // format!("{results:?}");
+    }
+
+    #[test]
+    fn sprite_test_sd() {
+        let sprite_parameters = set_parameters(2.2, 1.3, 20, 1, 5, None, None, 1, None, RestrictionsOption::Default, false).unwrap();
+        let results = find_possible_distributions(&sprite_parameters, 5, false, &mut StdRng::seed_from_u64(1234));
+
+        assert_eq!(results[0].sd, 1.32);
+    }
     #[test]
     fn sprite_test_big() {
             let params = set_parameters(26.281, 14.6339, 1000, 1, 50, Some(3), None, 1, None, RestrictionsOption::Default, true).unwrap();
