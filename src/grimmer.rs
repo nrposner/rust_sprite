@@ -12,6 +12,337 @@ const FUZZ_VALUE: f64 = 1e-12;
 // no getting around it, the original contains lots of arguments, even if we condense the bools
 // into a vec, we still have 8
 
+/// Returns the number of values after the decimal point, or else None if there are no such values,
+/// no decimal, or if the string cannot be converted to a numeric type
+///
+/// Note that this function will only record the number of values after the first decimal point
+pub fn decimal_places_scalar(x: Option<&str>, sep: &str) -> Option<i32> {
+    let s = x?;
+
+    let pattern = format!("{sep}(\\d+)");
+    let re = Regex::new(&pattern).ok()?;
+    let caps = re.captures(s)?;
+
+    caps.get(1).map(|c| c.as_str().len() as i32)
+}
+
+/// Determine whether the two provided numbers are within a given tolerance of each other
+pub fn is_near(num_1: f64, num_2: f64, tolerance: f64) -> bool {
+    (num_1 - num_2).abs() <= tolerance
+}
+
+/// rust does not have a native function that rounds binary floating point numbers to a set number
+/// of decimals. This is a hacky workaround that nevertheless seems to be the best option.
+pub fn rust_round(x: f64, y: i32) -> f64 {
+    (x * 10.0f64.powi(y)).round() / 10.0f64.powi(y)
+}
+
+pub fn check_threshold_specified(threshold: f64) {
+    if threshold == 5.0 {
+        panic!("Threshold must be set to some number other than its default, 5.0");
+    }
+}
+
+/// round down function
+pub fn round_down(number: f64, decimals: i32) -> f64 {
+    let to_round =
+        (number * 10.0f64.powi(decimals + 1)) - (number * 10f64.powi(decimals)).floor() * 10.0;
+
+    match to_round {
+        5.0 => (number * 10f64.powi(decimals)).floor() / 10f64.powi(decimals),
+        _ => rust_round(number, decimals),
+    }
+}
+
+pub fn round_up(number: f64, decimals: i32) -> f64 {
+    let to_round =
+        (number * 10.0f64.powi(decimals + 1)) - (number * 10f64.powi(decimals)).floor() * 10.0;
+
+    match to_round {
+        5.0 => (number * 10f64.powi(decimals)).ceil() / 10f64.powi(decimals),
+        _ => rust_round(number, decimals),
+    }
+}
+
+
+pub fn round_trunc(x: f64, digits: i32) -> f64 {
+    let p10 = 10.0f64.powi(digits);
+
+    //For symmetry between positive and negative numbers, use the absolute value:
+    let core = (x.abs() * p10).trunc() / p10; // the rust f64::trunc() function may have
+                                              // different properties than the R trunc() function, check to make sure
+    match x < 0.0 {
+        true => -core,
+        false => core,
+    }
+
+    //If `x` is negative, its truncated version should be negative or zero.
+    //Therefore, in this case, the function returns the negative of `core`, the
+    //absolute value; otherwise it simply returns `core` itself:
+}
+
+pub fn anti_trunc(x: f64) -> f64 {
+    let core = x.abs().trunc() + 1.0;
+
+    match x < 0.0 {
+        true => -core,
+        false => core,
+    }
+}
+
+/// a function to return any function to its decimal portion, used in unit tests in the original R
+/// library
+pub fn trunc_reverse(x: f64) -> f64 {
+    x - x.trunc()
+}
+
+pub fn round_anti_trunc(x: f64, digits: i32) -> f64 {
+    let p10 = 10.0f64.powi(digits);
+    anti_trunc(x * p10) / p10
+}
+
+pub fn round_ceiling(x: f64, digits: i32) -> f64 {
+    let p10 = 10.0f64.powi(digits);
+    (x * p10).ceil() / p10
+}
+
+pub fn round_floor(x: f64, digits: i32) -> f64 {
+    let p10 = 10.0f64.powi(digits);
+    (x * p10).floor() / p10
+}
+// not sure if x and rounding are meant to be scalars or vectors, because it seems elsewhere like
+// we can pass multiple arguments to rounding, and that x can also be a vector????
+// But the example values for the above function look exclusively scalars
+
+pub fn round_up_from(x: Vec<f64>, digits: i32, threshold: f64, symmetric: bool) -> Vec<f64> {
+    let p10 = 10.0f64.powi(digits);
+    let threshold = threshold - f64::MIN_POSITIVE.powf(0.5);
+
+    x.iter()
+        .map(|i| round_up_from_scalar(*i, p10, threshold, symmetric))
+        .collect()
+}
+
+pub fn round_up_from_scalar(x: f64, p10: f64, threshold: f64, symmetric: bool) -> f64 {
+    if symmetric {
+        match x < 0.0 {
+            true => -(x.abs() * p10 + (1.0 - (threshold / 10.0))).floor() / p10, // - (floor(abs(x) * p10 + (1 - (threshold / 10))) / p10)
+            false => (x * p10 + (1.0 - (threshold / 10.0))).floor() / p10,
+        }
+    } else {
+        (x * p10 + (1.0 - (threshold / 10.0))).floor() / p10
+    }
+}
+
+pub fn round_down_from(x: Vec<f64>, digits: i32, threshold: f64, symmetric: bool) -> Vec<f64> {
+    let p10 = 10.0f64.powi(digits);
+    let threshold = threshold - f64::EPSILON.powf(0.5);
+
+    // let's make a round_down_from_scalar function that we can .map onto the vector
+    //
+    //
+    x.iter()
+        .map(|i| round_down_from_scalar(*i, p10, threshold, symmetric))
+        .collect()
+}
+
+pub fn round_down_from_scalar(x: f64, p10: f64, threshold: f64, symmetric: bool) -> f64 {
+    //let p10 = 10.0f64.powi(digits);
+    //let threshold = threshold - f64::MIN_POSITIVE.powf(0.5);
+
+    if symmetric {
+        match x < 0.0 {
+            true => -(x.abs() * p10 - (1.0 - (threshold / 10.0))).ceil() / p10,
+            false => (x * p10 - (1.0 - (threshold / 10.0))).ceil() / p10,
+        }
+    } else {
+        (x * p10 - (1.0 - (threshold / 10.0))).ceil() / p10
+
+        //(x * p10 - (1-(threshold / 10))).ceil() / p10
+        // ceiling(x * p10 - (1 - (threshold / 10))) / p10
+    }
+}
+
+/// reconstruct_rounded_numbers fn for reround
+/// notably the R version of this function can take a vector as x or a scalar, we
+/// should probably turn this into taking a vector with at least one element, and that means the
+/// rounding functions also need to be updated to do that
+/// but both this and the vectorized version return doubles, and the same number of them, just in a
+/// different format
+pub fn reconstruct_rounded_numbers_scalar(
+    x: f64,
+    digits: i32,
+    rounding: &str,
+    threshold: f64,
+    symmetric: bool,
+) -> Vec<f64> {
+    // requires the round_up and round_down functions
+    match rounding {
+        "up_or_down" => vec![round_up(x, digits), round_down(x, digits)], // this is supposed to
+        // contain a `symmetric` argument in the R code, but that's not present in the definition
+        // for round up and round down ??
+        "up_from_or_down_from" => {
+            check_threshold_specified(threshold); // untested
+            vec![
+                round_up_from(vec![x], digits, threshold, symmetric)[0], // untested
+                round_down_from(vec![x], digits, threshold, symmetric)[0], // this is a hacky // untested
+                                                                           // solution to suppress the errors while we're migrating this from scalar to
+            ]
+        }
+        "ceiling_or_floor" => vec![round_ceiling(x, digits), round_floor(x, digits)],
+        "even" => vec![rust_round(x, digits)],
+        "up" => vec![round_up(x, digits)], // supposed to have a symmetric keyword, but round up
+        // definition doesn't have it, ???
+        "down" => vec![round_down(x, digits)], // supposed to have a symmetric keyword, but round down definition doesn't have it ??? // untested
+        "up_from" => {
+            check_threshold_specified(threshold);
+            round_up_from(vec![x], digits, threshold, symmetric)
+        }
+        "down_from" => {
+            check_threshold_specified(threshold);
+            vec![round_down_from(vec![x], digits, threshold, symmetric)[0]]
+        }
+        "ceiling" => vec![round_ceiling(x, digits)],
+        "floor" => vec![round_floor(x, digits)], // untested
+        "trunc" => vec![round_trunc(x, digits)], // untested
+        "anti_trunc" => vec![round_anti_trunc(x, digits)], // untested
+        _ => panic!("`rounding` must be one of the designated string keywords"), // untested
+    }
+}
+
+/// the reround function
+/// redo so that it just takes a vec instead of a vec of vec, the R version can take arbitrarily
+/// nested vectors, but it's the same as just flattening the input into a single vector
+pub fn reround(
+    x: Vec<f64>,
+    digits: i32,
+    rounding: &str,
+    threshold: f64,
+    symmetric: bool,
+) -> Vec<f64> {
+
+    x.iter()
+        .flat_map(|&x| {
+            reconstruct_rounded_numbers_scalar(x, digits, rounding, threshold, symmetric)
+        })
+        .collect()
+        // this is the root, we need to have it zip across multiple rounding options, returning a
+    // vec of vec, where the inner vector includes all the rounded numbers for a given rounding
+    // scheme, and the outer vector includes a vector for each rounding scheme
+}
+
+pub enum GrimReturn {
+    Bool(bool),
+    List(bool, f64, Vec<f64>, Vec<f64>, f64, f64),
+}
+
+#[derive(Debug, Error)]
+pub enum GrimScalarError {
+    #[error("Could not parse x into a number")]
+    ParseFloatError,
+    #[error("Could not extract decimal places")]
+    DecimalNullError(String),
+}
+
+/// Performs GRIM test of a single number
+///
+/// We test whether the provided mean is within a plausible rounding of any possible means given
+/// the number of samples
+pub fn grim_scalar_rust(
+    x: &str,
+    n: u32,
+    bool_params: Vec<bool>, // includes percent, show_rec, and symmetric
+    items: u32,
+    rounding: &str,
+    threshold: f64,
+    tolerance: f64,
+) -> Result<GrimReturn, GrimScalarError> {
+    let percent: bool = bool_params[0];
+    let show_rec: bool = bool_params[1];
+    let symmetric: bool = bool_params[2];
+
+    // --- Start of BigDecimal Refactoring ---
+
+    // [BigDecimal] Parse the input string directly into a high-precision decimal.
+    // This avoids any initial f64 representation error.
+    let mut x_bd = match BigDecimal::from_str(x) {
+        Ok(val) => val,
+        Err(_) => return Err(GrimScalarError::ParseFloatError),
+    };
+
+    let Some(mut digits): Option<i32> = decimal_places_scalar(Some(x), ".") else {
+        return Err(GrimScalarError::DecimalNullError(x.to_string()));
+    };
+
+    if percent {
+        // [BigDecimal] Perform division with high precision.
+        x_bd /= 100;
+        digits += 2;
+    };
+
+    // [BigDecimal] Convert other numbers to BigDecimal for the calculation.
+    let n_bd = BigDecimal::from_u32(n).unwrap();
+    let items_bd = BigDecimal::from_u32(items).unwrap();
+    let n_items_bd = &n_bd * &items_bd;
+
+    // [BigDecimal] The core multiplication is now done with decimal arithmetic,
+    // preventing the amplification of binary floating-point errors.
+    let rec_sum_bd = &x_bd * &n_items_bd;
+
+    // [BigDecimal] Perform ceiling and floor operations on the high-precision result.
+    let rec_sum_ceil = rec_sum_bd.with_scale_round(0, bigdecimal::RoundingMode::Ceiling);
+    let rec_sum_floor = rec_sum_bd.with_scale_round(0, bigdecimal::RoundingMode::Floor);
+
+    // [BigDecimal] Calculate the reconstructed means, still in high precision.
+    let rec_x_upper_bd = &rec_sum_ceil / &n_items_bd;
+    let rec_x_lower_bd = &rec_sum_floor / &n_items_bd;
+
+    // --- End of BigDecimal Refactoring ---
+
+    // Convert back to f64 to interface with the existing `dustify` and `reround` logic.
+    // The numerically sensitive part of the calculation is complete.
+    let rec_x_upper = dustify(rec_x_upper_bd.to_f64().unwrap());
+    let rec_x_lower = dustify(rec_x_lower_bd.to_f64().unwrap());
+
+    let conc: Vec<f64> = rec_x_upper
+        .iter()
+        .cloned()
+        .chain(rec_x_lower.iter().cloned())
+        .collect();
+    
+    let grains_rounded = reround(conc, digits, rounding, threshold, symmetric);
+
+    // The final check still uses the original f64 value of the mean, which is correct.
+    let x_num: f64 = x.parse().unwrap(); 
+    let bools: Vec<bool> = grains_rounded
+        .clone()
+        .into_iter()
+        .map(|val| is_near(val, x_num, tolerance))
+        .collect();
+
+    let grain_is_x: bool = bools.iter().any(|&b| b);
+
+    if !show_rec {
+        Ok(GrimReturn::Bool(grain_is_x))
+    } else {
+        let length_2ers = ["up_or_down", "up_from_or_down_from", "ceiling_or_floor"];
+
+        if length_2ers.contains(&rounding) {
+            Ok(GrimReturn::List(
+                grain_is_x,
+                rec_sum_bd.to_f64().unwrap(), // Convert final sum back to f64 for return
+                rec_x_upper,
+                rec_x_lower,
+                grains_rounded[0],
+                grains_rounded[1],
+            ))
+        } else {
+            Ok(GrimReturn::Bool(grain_is_x))
+        }
+    }
+}
+
+
 /// Determines whether a standard deviation is possible from the listed mean and sample size
 ///
 /// Implements L. Jung's adaptation of A. Allard's A-GRIMMER algorithm for testing the possibility
@@ -155,6 +486,36 @@ pub fn grimmer_scalar(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
+pub fn grimmer_rust(
+    xs: Vec<&str>,
+    sds: Vec<&str>,
+    ns: Vec<u32>,
+    items: Vec<u32>,
+    bool_params: Vec<bool>,
+    rounding: &str,
+    threshold: f64,
+    tolerance: f64,
+) -> Vec<bool> {
+
+    xs.iter()
+        .zip(sds.iter())
+        .zip(ns.iter())
+        .zip(items.iter())
+        .map(|(((x, sd), n), item)| {
+            grimmer_scalar(
+                x,
+                sd,
+                *n,
+                *item,
+                bool_params.clone(),
+                rounding,
+                threshold,
+                tolerance,
+            )
+        })
+        .collect()
+}
 
 #[allow(clippy::too_many_arguments)]
 /// Determines the possibility of standard deviations from given means and sample sizes using the A-GRIMMER algorithm.
@@ -190,6 +551,7 @@ pub fn grimmer(
     symmetric: bool,
     tolerance: f64,
 ) -> Vec<bool> {
+
     let bool_params = vec![percent, show_reason, symmetric];
     let xs: Vec<&str> = xs.iter().map(|s| &**s).collect();
     let sds: Vec<&str> = sds.iter().map(|s| &**s).collect();
@@ -206,35 +568,6 @@ pub fn grimmer(
     )
 }
 
-#[allow(clippy::too_many_arguments)]
-pub fn grimmer_rust(
-    xs: Vec<&str>,
-    sds: Vec<&str>,
-    ns: Vec<u32>,
-    items: Vec<u32>,
-    bool_params: Vec<bool>,
-    rounding: &str,
-    threshold: f64,
-    tolerance: f64,
-) -> Vec<bool> {
-    xs.iter()
-        .zip(sds.iter())
-        .zip(ns.iter())
-        .zip(items.iter())
-        .map(|(((x, sd), n), item)| {
-            grimmer_scalar(
-                x,
-                sd,
-                *n,
-                *item,
-                bool_params.clone(),
-                rounding,
-                threshold,
-                tolerance,
-            )
-        })
-        .collect()
-}
 
 
 /// Fuzzes the value of a float by 1e-12
@@ -251,20 +584,17 @@ pub fn dustify(x: f64) -> Vec<f64> {
     vec![x - FUZZ_VALUE, x + FUZZ_VALUE]
 }
 
-/// Returns the number of values after the decimal point, or else None if there are no such values,
-/// no decimal, or if the string cannot be converted to a numeric type
-///
-/// Note that this function will only record the number of values after the first decimal point
-pub fn decimal_places_scalar(x: Option<&str>, sep: &str) -> Option<i32> {
-    let s = x?;
-
-    let pattern = format!("{sep}(\\d+)");
-    let re = Regex::new(&pattern).ok()?;
-    let caps = re.captures(s)?;
-
-    caps.get(1).map(|c| c.as_str().len() as i32)
+#[derive(Debug, Error, PartialEq)]
+pub enum SdBinaryError {
+    #[error("There cannot be more observations {0} in one condition than in the whole system {1}")]
+    ObservationCountError(u32, u32),
+    #[error("There must be at least two observations")]
+    InsufficientObservationsError,
+    #[error("The mean of binary observations cannot be less than 0.0")]
+    NegativeBinaryMeanError,
+    #[error("The mean of binary observations cannot be greater than 1.0")]
+    InvalidBinaryError,
 }
-
 
 #[derive(Debug, Error)]
 pub enum ReconstructSdError {
@@ -277,259 +607,6 @@ pub enum ReconstructSdError {
     // complete this so that the error propagates from the function below
 }
 
-pub fn reconstruct_sd_scalar(
-    formula: &str,
-    x: &str,
-    n: u32,
-    zeros: u32,
-    ones: u32,
-) -> Result<f64, ReconstructSdError> {
-    let x_num: f64 = match x.parse() {
-        Ok(num) => num,
-        Err(string) => return Err(ReconstructSdError::NotANumber(string.to_string())),
-    };
-
-    let sd_rec: Result<f64, SdBinaryError> = match formula {
-        "mean_n" => sd_binary_mean_n(x_num, n),
-        "mean" => sd_binary_mean_n(x_num, n), // convenient aliases
-        "0_n" => sd_binary_0_n(zeros, n),
-        "0" => sd_binary_0_n(zeros, n), // convenient aliases
-        "1_n" => sd_binary_1_n(ones, n),
-        "1" => sd_binary_1_n(ones, n), // convenient aliases
-        "groups" => sd_binary_groups(zeros, ones),
-        "group" => sd_binary_groups(zeros, ones), // convenient aliases
-        _ => return Err(ReconstructSdError::NotAFormula(formula.to_string())),
-    };
-
-    match sd_rec {
-        Ok(num) => Ok(num),
-        Err(e) => Err(ReconstructSdError::SdBinaryError(formula.to_string(), e)),
-    }
-}
-
-//to_round <- number * 10^(decimals + 1) - floor(number * 10^(decimals)) * 10
-//    number_rounded <- ifelse(to_round == 5,
-//                             floor(number * 10^decimals) / 10^decimals,
-//                             round(number, digits = decimals))
-//    return(number_rounded)
-
-pub fn check_threshold_specified(threshold: f64) {
-    if threshold == 5.0 {
-        panic!("Threshold must be set to some number other than its default, 5.0");
-    }
-}
-
-/// reconstruct_rounded_numbers fn for reround
-/// notably the R version of this function can take a vector as x or a scalar, we
-/// should probably turn this into taking a vector with at least one element, and that means the
-/// rounding functions also need to be updated to do that
-/// but both this and the vectorized version return doubles, and the same number of them, just in a
-/// different format
-pub fn reconstruct_rounded_numbers_scalar(
-    x: f64,
-    digits: i32,
-    rounding: &str,
-    threshold: f64,
-    symmetric: bool,
-) -> Vec<f64> {
-    // requires the round_up and round_down functions
-    match rounding {
-        "up_or_down" => vec![round_up(x, digits), round_down(x, digits)], // this is supposed to
-        // contain a `symmetric` argument in the R code, but that's not present in the definition
-        // for round up and round down ??
-        "up_from_or_down_from" => {
-            check_threshold_specified(threshold); // untested
-            vec![
-                round_up_from(vec![x], digits, threshold, symmetric)[0], // untested
-                round_down_from(vec![x], digits, threshold, symmetric)[0], // this is a hacky // untested
-                                                                           // solution to suppress the errors while we're migrating this from scalar to
-            ]
-        }
-        "ceiling_or_floor" => vec![round_ceiling(x, digits), round_floor(x, digits)],
-        "even" => vec![rust_round(x, digits)],
-        "up" => vec![round_up(x, digits)], // supposed to have a symmetric keyword, but round up
-        // definition doesn't have it, ???
-        "down" => vec![round_down(x, digits)], // supposed to have a symmetric keyword, but round down definition doesn't have it ??? // untested
-        "up_from" => {
-            check_threshold_specified(threshold);
-            round_up_from(vec![x], digits, threshold, symmetric)
-        }
-        "down_from" => {
-            check_threshold_specified(threshold);
-            vec![round_down_from(vec![x], digits, threshold, symmetric)[0]]
-        }
-        "ceiling" => vec![round_ceiling(x, digits)],
-        "floor" => vec![round_floor(x, digits)], // untested
-        "trunc" => vec![round_trunc(x, digits)], // untested
-        "anti_trunc" => vec![round_anti_trunc(x, digits)], // untested
-        _ => panic!("`rounding` must be one of the designated string keywords"), // untested
-    }
-}
-
-/// the reround function
-/// redo so that it just takes a vec instead of a vec of vec, the R version can take arbitrarily
-/// nested vectors, but it's the same as just flattening the input into a single vector
-pub fn reround(
-    x: Vec<f64>,
-    digits: i32,
-    rounding: &str,
-    threshold: f64,
-    symmetric: bool,
-) -> Vec<f64> {
-
-    x.iter()
-        .flat_map(|&x| {
-            reconstruct_rounded_numbers_scalar(x, digits, rounding, threshold, symmetric)
-        })
-        .collect()
-        // this is the root, we need to have it zip across multiple rounding options, returning a
-    // vec of vec, where the inner vector includes all the rounded numbers for a given rounding
-    // scheme, and the outer vector includes a vector for each rounding scheme
-   
-}
-
-/// check rounding singular, necessary for the reround function
-pub fn check_rounding_singular(
-    rounding: Vec<&str>,
-    bad: &str,
-    good1: &str,
-    good2: &str,
-) -> Result<(), String> {
-    if rounding.contains(&bad) {
-        Err(format!("If rounding has length > 1, only single rounding procedures are supported, such as {good1} and {good2}. Instead, rounding was given as {bad} plus others. You can still concatenate multiple of them; just leave out those with 'or'."))
-    } else {
-        Ok(())
-    }
-}
-
-/// round down function
-pub fn round_down(number: f64, decimals: i32) -> f64 {
-    let to_round =
-        (number * 10.0f64.powi(decimals + 1)) - (number * 10f64.powi(decimals)).floor() * 10.0;
-
-    match to_round {
-        5.0 => (number * 10f64.powi(decimals)).floor() / 10f64.powi(decimals),
-        _ => rust_round(number, decimals),
-    }
-}
-
-pub fn round_up(number: f64, decimals: i32) -> f64 {
-    let to_round =
-        (number * 10.0f64.powi(decimals + 1)) - (number * 10f64.powi(decimals)).floor() * 10.0;
-
-    match to_round {
-        5.0 => (number * 10f64.powi(decimals)).ceil() / 10f64.powi(decimals),
-        _ => rust_round(number, decimals),
-    }
-}
-
-/// rust does not have a native function that rounds binary floating point numbers to a set number
-/// of decimals. This is a hacky workaround that nevertheless seems to be the best option.
-pub fn rust_round(x: f64, y: i32) -> f64 {
-    (x * 10.0f64.powi(y)).round() / 10.0f64.powi(y)
-}
-
-pub fn round_trunc(x: f64, digits: i32) -> f64 {
-    let p10 = 10.0f64.powi(digits);
-
-    //For symmetry between positive and negative numbers, use the absolute value:
-    let core = (x.abs() * p10).trunc() / p10; // the rust f64::trunc() function may have
-                                              // different properties than the R trunc() function, check to make sure
-    match x < 0.0 {
-        true => -core,
-        false => core,
-    }
-
-    //If `x` is negative, its truncated version should be negative or zero.
-    //Therefore, in this case, the function returns the negative of `core`, the
-    //absolute value; otherwise it simply returns `core` itself:
-}
-
-pub fn anti_trunc(x: f64) -> f64 {
-    let core = x.abs().trunc() + 1.0;
-
-    match x < 0.0 {
-        true => -core,
-        false => core,
-    }
-}
-
-/// a function to return any function to its decimal portion, used in unit tests in the original R
-/// library
-pub fn trunc_reverse(x: f64) -> f64 {
-    x - x.trunc()
-}
-
-pub fn round_anti_trunc(x: f64, digits: i32) -> f64 {
-    let p10 = 10.0f64.powi(digits);
-    anti_trunc(x * p10) / p10
-}
-
-pub fn round_ceiling(x: f64, digits: i32) -> f64 {
-    let p10 = 10.0f64.powi(digits);
-    (x * p10).ceil() / p10
-}
-
-pub fn round_floor(x: f64, digits: i32) -> f64 {
-    let p10 = 10.0f64.powi(digits);
-    (x * p10).floor() / p10
-}
-// not sure if x and rounding are meant to be scalars or vectors, because it seems elsewhere like
-// we can pass multiple arguments to rounding, and that x can also be a vector????
-// But the example values for the above function look exclusively scalars
-
-pub fn round_up_from(x: Vec<f64>, digits: i32, threshold: f64, symmetric: bool) -> Vec<f64> {
-    let p10 = 10.0f64.powi(digits);
-    let threshold = threshold - f64::MIN_POSITIVE.powf(0.5);
-
-    x.iter()
-        .map(|i| round_up_from_scalar(*i, p10, threshold, symmetric))
-        .collect()
-}
-
-pub fn round_up_from_scalar(x: f64, p10: f64, threshold: f64, symmetric: bool) -> f64 {
-    if symmetric {
-        match x < 0.0 {
-            true => -(x.abs() * p10 + (1.0 - (threshold / 10.0))).floor() / p10, // - (floor(abs(x) * p10 + (1 - (threshold / 10))) / p10)
-            false => (x * p10 + (1.0 - (threshold / 10.0))).floor() / p10,
-        }
-    } else {
-        (x * p10 + (1.0 - (threshold / 10.0))).floor() / p10
-    }
-}
-
-pub fn round_down_from(x: Vec<f64>, digits: i32, threshold: f64, symmetric: bool) -> Vec<f64> {
-    let p10 = 10.0f64.powi(digits);
-    let threshold = threshold - f64::EPSILON.powf(0.5);
-
-    // let's make a round_down_from_scalar function that we can .map onto the vector
-    //
-    //
-    x.iter()
-        .map(|i| round_down_from_scalar(*i, p10, threshold, symmetric))
-        .collect()
-}
-
-pub fn round_down_from_scalar(x: f64, p10: f64, threshold: f64, symmetric: bool) -> f64 {
-    //let p10 = 10.0f64.powi(digits);
-    //let threshold = threshold - f64::MIN_POSITIVE.powf(0.5);
-
-    if symmetric {
-        match x < 0.0 {
-            true => -(x.abs() * p10 - (1.0 - (threshold / 10.0))).ceil() / p10,
-            false => (x * p10 - (1.0 - (threshold / 10.0))).ceil() / p10,
-        }
-    } else {
-        (x * p10 - (1.0 - (threshold / 10.0))).ceil() / p10
-
-        //(x * p10 - (1-(threshold / 10))).ceil() / p10
-        // ceiling(x * p10 - (1 - (threshold / 10))) / p10
-    }
-}
-
-// now do the sd_binary functions, originally from the sd-binary.R file not utils, but for now we
-// can keep them here, they're short enough
-// 66, 70, 94, 98, 122, 126
 /// Returns the standard deviation of binary value counts
 ///
 /// Parameters:
@@ -552,22 +629,7 @@ pub fn sd_binary_groups(zeros: u32, ones: u32) -> Result<f64, SdBinaryError> {
     if n < 2.0 {
         return Err(SdBinaryError::InsufficientObservationsError);
     }
-    // sqrt((n / (n - 1)) * ((group_0 * group_1) / (n ^ 2)))
     Ok((n / (n - 1.0) * (f64::from(zeros * ones) / n.powi(2))).sqrt())
-
-    //sqrt((n / (n - 1)) * ((group_0 * group_1) / (n ^ 2)))
-}
-
-#[derive(Debug, Error, PartialEq)]
-pub enum SdBinaryError {
-    #[error("There cannot be more observations {0} in one condition than in the whole system {1}")]
-    ObservationCountError(u32, u32),
-    #[error("There must be at least two observations")]
-    InsufficientObservationsError,
-    #[error("The mean of binary observations cannot be less than 0.0")]
-    NegativeBinaryMeanError,
-    #[error("The mean of binary observations cannot be greater than 1.0")]
-    InvalidBinaryError,
 }
 
 /// Returns the standard deviation of binary variables from the count of zero values and the total
@@ -654,6 +716,54 @@ pub fn sd_binary_mean_n(mean: f64, n: u32) -> Result<f64, SdBinaryError> {
     Ok(((f64::from(n) / f64::from(n - 1) ) * (mean * (1.0 - mean))).sqrt())
 }
 
+pub fn reconstruct_sd_scalar(
+    formula: &str,
+    x: &str,
+    n: u32,
+    zeros: u32,
+    ones: u32,
+) -> Result<f64, ReconstructSdError> {
+    let x_num: f64 = match x.parse() {
+        Ok(num) => num,
+        Err(string) => return Err(ReconstructSdError::NotANumber(string.to_string())),
+    };
+
+    let sd_rec: Result<f64, SdBinaryError> = match formula {
+        "mean_n" => sd_binary_mean_n(x_num, n),
+        "mean" => sd_binary_mean_n(x_num, n), // convenient aliases
+        "0_n" => sd_binary_0_n(zeros, n),
+        "0" => sd_binary_0_n(zeros, n), // convenient aliases
+        "1_n" => sd_binary_1_n(ones, n),
+        "1" => sd_binary_1_n(ones, n), // convenient aliases
+        "groups" => sd_binary_groups(zeros, ones),
+        "group" => sd_binary_groups(zeros, ones), // convenient aliases
+        _ => return Err(ReconstructSdError::NotAFormula(formula.to_string())),
+    };
+
+    match sd_rec {
+        Ok(num) => Ok(num),
+        Err(e) => Err(ReconstructSdError::SdBinaryError(formula.to_string(), e)),
+    }
+}
+
+
+// /// check rounding singular, necessary for the reround function
+// pub fn check_rounding_singular(
+//     rounding: Vec<&str>,
+//     bad: &str,
+//     good1: &str,
+//     good2: &str,
+// ) -> Result<(), String> {
+//     if rounding.contains(&bad) {
+//         Err(format!("If rounding has length > 1, only single rounding procedures are supported, such as {good1} and {good2}. Instead, rounding was given as {bad} plus others. You can still concatenate multiple of them; just leave out those with 'or'."))
+//     } else {
+//         Ok(())
+//     }
+// }
+
+
+
+
 
 pub enum GRIMInput {
     Str(String),
@@ -704,24 +814,6 @@ pub fn grim_scalar(
     }
 }
 
-pub enum GrimReturn {
-    Bool(bool),
-    List(bool, f64, Vec<f64>, Vec<f64>, f64, f64),
-    //
-    //
-    //
-    //List(
-    // bool,
-    //f64,
-    //Vec<f64>,
-    //Vec<f64>,
-    //Vec<f64>,
-    //Vec<f64>,
-    //Vec<f64>,
-    //Vec<f64>,
-    //),
-    //
-}
 
 // vector wrapper for grim_scalar_rust
 pub fn grim_rust(
@@ -761,115 +853,6 @@ pub fn grim_rust(
         .collect()
 }
 
-#[derive(Debug, Error)]
-pub enum GrimScalarError {
-    #[error("Could not parse x into a number")]
-    ParseFloatError,
-    #[error("Could not extract decimal places")]
-    DecimalNullError(String),
-}
-/// Performs GRIM test of a single number
-///
-/// We test whether the provided mean is within a plausible rounding of any possible means given
-/// the number of samples
-pub fn grim_scalar_rust(
-    x: &str,
-    n: u32,
-    bool_params: Vec<bool>, // includes percent, show_rec, and symmetric
-    items: u32,
-    rounding: &str,
-    threshold: f64,
-    tolerance: f64,
-) -> Result<GrimReturn, GrimScalarError> {
-    let percent: bool = bool_params[0];
-    let show_rec: bool = bool_params[1];
-    let symmetric: bool = bool_params[2];
-
-    // --- Start of BigDecimal Refactoring ---
-
-    // [BigDecimal] Parse the input string directly into a high-precision decimal.
-    // This avoids any initial f64 representation error.
-    let mut x_bd = match BigDecimal::from_str(x) {
-        Ok(val) => val,
-        Err(_) => return Err(GrimScalarError::ParseFloatError),
-    };
-
-    let Some(mut digits): Option<i32> = decimal_places_scalar(Some(x), ".") else {
-        return Err(GrimScalarError::DecimalNullError(x.to_string()));
-    };
-
-    if percent {
-        // [BigDecimal] Perform division with high precision.
-        x_bd /= 100;
-        digits += 2;
-    };
-
-    // [BigDecimal] Convert other numbers to BigDecimal for the calculation.
-    let n_bd = BigDecimal::from_u32(n).unwrap();
-    let items_bd = BigDecimal::from_u32(items).unwrap();
-    let n_items_bd = &n_bd * &items_bd;
-
-    // [BigDecimal] The core multiplication is now done with decimal arithmetic,
-    // preventing the amplification of binary floating-point errors.
-    let rec_sum_bd = &x_bd * &n_items_bd;
-
-    // [BigDecimal] Perform ceiling and floor operations on the high-precision result.
-    let rec_sum_ceil = rec_sum_bd.with_scale_round(0, bigdecimal::RoundingMode::Ceiling);
-    let rec_sum_floor = rec_sum_bd.with_scale_round(0, bigdecimal::RoundingMode::Floor);
-
-    // [BigDecimal] Calculate the reconstructed means, still in high precision.
-    let rec_x_upper_bd = &rec_sum_ceil / &n_items_bd;
-    let rec_x_lower_bd = &rec_sum_floor / &n_items_bd;
-
-    // --- End of BigDecimal Refactoring ---
-
-    // Convert back to f64 to interface with the existing `dustify` and `reround` logic.
-    // The numerically sensitive part of the calculation is complete.
-    let rec_x_upper = dustify(rec_x_upper_bd.to_f64().unwrap());
-    let rec_x_lower = dustify(rec_x_lower_bd.to_f64().unwrap());
-
-    let conc: Vec<f64> = rec_x_upper
-        .iter()
-        .cloned()
-        .chain(rec_x_lower.iter().cloned())
-        .collect();
-    
-    let grains_rounded = reround(conc, digits, rounding, threshold, symmetric);
-
-    // The final check still uses the original f64 value of the mean, which is correct.
-    let x_num: f64 = x.parse().unwrap(); 
-    let bools: Vec<bool> = grains_rounded
-        .clone()
-        .into_iter()
-        .map(|val| is_near(val, x_num, tolerance))
-        .collect();
-
-    let grain_is_x: bool = bools.iter().any(|&b| b);
-
-    if !show_rec {
-        Ok(GrimReturn::Bool(grain_is_x))
-    } else {
-        let length_2ers = ["up_or_down", "up_from_or_down_from", "ceiling_or_floor"];
-
-        if length_2ers.contains(&rounding) {
-            Ok(GrimReturn::List(
-                grain_is_x,
-                rec_sum_bd.to_f64().unwrap(), // Convert final sum back to f64 for return
-                rec_x_upper,
-                rec_x_lower,
-                grains_rounded[0],
-                grains_rounded[1],
-            ))
-        } else {
-            Ok(GrimReturn::Bool(grain_is_x))
-        }
-    }
-}
-
-/// Determine whether the two provided numbers are within a given tolerance of each other
-pub fn is_near(num_1: f64, num_2: f64, tolerance: f64) -> bool {
-    (num_1 - num_2).abs() <= tolerance
-}
 
 
 /// Automatically unpacks and tests the output of grim_scalar_rust and checks whether its main bool
