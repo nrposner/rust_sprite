@@ -553,7 +553,7 @@ pub fn shift_values(vec: &mut [f64], params: &SpriteParameters, rng: &mut impl R
     let increase_sd = current_sd < params.sd;
 
     // A reasonable number of attempts to find a valid swap
-    let max_attempts = vec.len() * 4; 
+    let max_attempts = vec.len() * 2; 
 
     for _ in 0..max_attempts {
         // Randomly sample two distinct indices
@@ -704,11 +704,14 @@ pub mod tests {
     // }
     #[test]
     fn sprite_test_big() {
-            let params = set_parameters(26.281, 14.6339, 1000, 1, 50, None, None, 1, None, RestrictionsOption::Default, false).unwrap();
+            let params = set_parameters(26.281, 14.6339, 1000, 1, 50, Some(3), None, 1, None, RestrictionsOption::Default, true).unwrap();
         // let params = set_parameters(50.5565, 29.1503, 1231, 1, 100, None, None, 1, None, RestrictionsOption::Default, false).unwrap();
 
         let mut rng = StdRng::seed_from_u64(42);
 
-        find_possible_distributions(&params, 1, false, &mut rng);
+        let result0 = &find_possible_distributions(&params, 1, false, &mut rng)[0];
+
+        assert_eq!(result0.values, vec![0.0, 0.0, 0.0]);
+
     }
 }
