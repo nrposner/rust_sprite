@@ -199,16 +199,61 @@ fn run_sprite_benchmark(c: &mut Criterion) {
 //             )
 //         })
 //     });
-    c.bench_function("find_5_distributions_with_setup_1000x100", |b| {
+    c.bench_function("find_5_distributions_with_setup_1000x50", |b| {
         b.iter(|| {
-            let params = set_parameters(26.281, 14.6339, 1000, 1, 50, None, None, 1, None, RestrictionsOption::Default, false).unwrap();
-            // let params = set_parameters(50.5565, 29.1503, 1231, 1, 100, None, None, 1, None, RestrictionsOption::Default, false).unwrap();
+
+            let params = set_parameters(26.281, 14.6339, 1000, 1, 50, Some(3), None, 1, None, RestrictionsOption::Default, true).unwrap();
 
             let mut rng = StdRng::seed_from_u64(42);
 
             find_possible_distributions(
                 black_box(&params), 
                 black_box(5), 
+                black_box(false), 
+                &mut rng
+            )
+        })
+    });
+    c.bench_function("find_5_distributions_with_setup_1000x100", |b| {
+        b.iter(|| {
+
+            let params = set_parameters(50.9570, 28.7599, 1000, 1, 100, Some(4), None, 1, None, RestrictionsOption::Default, true).unwrap();
+
+            let mut rng = StdRng::seed_from_u64(42);
+
+            find_possible_distributions(
+                black_box(&params), 
+                black_box(5), 
+                black_box(false), 
+                &mut rng
+            )
+        })
+    });
+    c.bench_function("find_5_distributions_with_setup_5000x500", |b| {
+        b.iter(|| {
+
+            let params = set_parameters(247.7416, 145.7808, 5000, 1, 500, Some(4), None, 1, None, RestrictionsOption::Default, true).unwrap();
+
+            let mut rng = StdRng::seed_from_u64(42);
+
+            find_possible_distributions(
+                black_box(&params), 
+                black_box(5), 
+                black_box(false), 
+                &mut rng
+            )
+        })
+    });
+    c.bench_function("find_50_distributions_with_setup_5000x500", |b| {
+        b.iter(|| {
+
+            let params = set_parameters(247.7416, 145.7808, 5000, 1, 500, Some(4), None, 1, None, RestrictionsOption::Default, true).unwrap();
+
+            let mut rng = StdRng::seed_from_u64(42);
+
+            find_possible_distributions(
+                black_box(&params), 
+                black_box(50), 
                 black_box(false), 
                 &mut rng
             )
