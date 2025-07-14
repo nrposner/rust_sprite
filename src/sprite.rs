@@ -4,7 +4,6 @@ use core::f64;
 use std::cmp::max;
 use std::collections::{HashMap, HashSet};
 use rand::prelude::*;
-use statrs::statistics::Statistics;
 use thiserror::Error;
 use bigdecimal::{BigDecimal, FromPrimitive, ToPrimitive, Zero};
 
@@ -93,12 +92,12 @@ pub fn sd_limits(n_obs: u32, mean: f64, sd: f64, min_val: i32, max_val: i32, sd_
     // --- Min SD Calculation ---
     let vec_min_sd_bd = abm_internal(&total, &n_obs_bd, &a_min, &b_min);
     let vec_min_sd_f64: Vec<f64> = vec_min_sd_bd.iter().map(|v| v.to_f64().unwrap()).collect();
-    let min_sd = vec_min_sd_f64.std_dev();
+    let min_sd = std_dev(&vec_min_sd_f64).unwrap_or(0.0);
 
     // --- Max SD Calculation ---
     let vec_max_sd_bd = abm_internal(&total, &n_obs_bd, &a_max, &b_max);
     let vec_max_sd_f64: Vec<f64> = vec_max_sd_bd.iter().map(|v| v.to_f64().unwrap()).collect();
-    let max_sd = vec_max_sd_f64.std_dev();
+    let max_sd = std_dev(&vec_max_sd_f64).unwrap_or(0.0);
 
     (rust_round(min_sd, sd_prec), rust_round(max_sd, sd_prec))
 }
