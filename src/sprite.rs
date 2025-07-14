@@ -3,6 +3,7 @@
 use core::f64;
 use std::cmp::max;
 use std::collections::{HashMap, HashSet};
+use num_traits::Float;
 use rand::prelude::*;
 use thiserror::Error;
 use bigdecimal::{BigDecimal, FromPrimitive, ToPrimitive, Zero};
@@ -106,13 +107,17 @@ pub fn sd_limits(n_obs: u32, mean: f64, sd: f64, min_val: i32, max_val: i32, sd_
 pub fn set_parameters(
     mean: f64, sd: f64, n_obs: u32, min_val: i32, max_val: i32, m_prec: Option<i32>,
     sd_prec: Option<i32>, n_items: u32, restrictions_exact: Option<HashMap<i32, usize>>,
-    restrictions_minimum: RestrictionsOption, dont_test: bool,
+    restrictions_minimum: RestrictionsOption, mut dont_test: bool,
 ) -> Result<SpriteParameters, ParameterError> {
     if min_val >= max_val {
         return Err(ParameterError::InputValidation("max_val must be greater than min_val".to_string()));
     }
     let m_prec = m_prec.unwrap_or_else(|| decimal_places_scalar(Some(&mean.to_string()), ".").unwrap());
     let sd_prec = sd_prec.unwrap_or_else(|| decimal_places_scalar(Some(&mean.to_string()), ".").unwrap());
+
+    if n_obs * n_items <= 10.0.powi(m_prec) as u32 {
+        dont_test = true;
+    }
 
     if !dont_test {
         let grim_result = grim_scalar_rust(
