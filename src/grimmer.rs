@@ -1,6 +1,5 @@
 use core::f64;
 use regex::Regex;
-use std::num::ParseFloatError;
 use thiserror::Error;
 
 use bigdecimal::{BigDecimal, FromPrimitive, ToPrimitive, Zero, Pow};
@@ -50,15 +49,12 @@ pub fn grimmer_scalar(
         todo!("GRIMMER for items > 1 is not yet implemented");
     };
 
-    dbg!("The SD is {}", sd);
-
     let show_rec: bool = bool_params[1];
     let symmetric: bool = bool_params[2];
 
     // Pass-through to GRIM test, which is assumed to be correct.
     if let Ok(GrimReturn::Bool(false)) = grim_scalar_rust(x, n, bool_params.clone(), items, rounding, threshold, tolerance) {
         if show_rec { println!("{x} is GRIM inconsistent"); }
-        dbg!("We fail GRIM at line 61, the mean is not GRIM: {}", x);
         return false;
     };
 
@@ -98,7 +94,6 @@ pub fn grimmer_scalar(
 
     if !pass_test1 {
         if show_rec { println!("Failed test 1"); }
-        dbg!("We failed test 1");
         return false;
     };
     
@@ -127,7 +122,6 @@ pub fn grimmer_scalar(
         if show_rec {
             println!("Failed test 2");
         };
-        dbg!("We failed test 2");
         return false;
     }
 
@@ -150,7 +144,6 @@ pub fn grimmer_scalar(
         if show_rec {
             println!("Failed test 3");
         };
-        dbg!("We failed test 3");
         return false;
     }
 
@@ -792,48 +785,63 @@ pub fn grim_scalar_rust(
     let show_rec: bool = bool_params[1];
     let symmetric: bool = bool_params[2];
 
-    // let mut x_num: f64 = x.parse()?;
+    // --- Start of BigDecimal Refactoring ---
 
-    dbg!("The mean is {}", x);
-    let Ok(mut x_num): Result<f64, ParseFloatError> = x.parse() else {
-        dbg!("We failed to parse the mean {}", x);
-        return Err(GrimScalarError::ParseFloatError)
+    // [BigDecimal] Parse the input string directly into a high-precision decimal.
+    // This avoids any initial f64 representation error.
+    let mut x_bd = match BigDecimal::from_str(x) {
+        Ok(val) => val,
+        Err(_) => return Err(GrimScalarError::ParseFloatError),
     };
-
-    //let mut digits: i32 = decimal_places_scalar(Some(x), ".").unwrap();
 
     let Some(mut digits): Option<i32> = decimal_places_scalar(Some(x), ".") else {
-        dbg!("We failed to get the number of decimals of the mean {}", x);
-        return Err(GrimScalarError::DecimalNullError("".to_string()));
+        return Err(GrimScalarError::DecimalNullError(x.to_string()));
     };
 
-    dbg!("We successfully got the number of digits");
-
     if percent {
-        x_num /= 100.0;
+        // [BigDecimal] Perform division with high precision.
+        x_bd /= 100;
         digits += 2;
     };
 
-    let n_items = n * items;
+    // [BigDecimal] Convert other numbers to BigDecimal for the calculation.
+    let n_bd = BigDecimal::from_u32(n).unwrap();
+    let items_bd = BigDecimal::from_u32(items).unwrap();
+    let n_items_bd = &n_bd * &items_bd;
 
-    let rec_sum = x_num * f64::from(n_items) ;
+    // [BigDecimal] The core multiplication is now done with decimal arithmetic,
+    // preventing the amplification of binary floating-point errors.
+    let rec_sum_bd = &x_bd * &n_items_bd;
 
-    let rec_x_upper = dustify(rec_sum.ceil() / f64::from(n_items) );
-    let rec_x_lower = dustify(rec_sum.floor() / f64::from(n_items) );
+    // [BigDecimal] Perform ceiling and floor operations on the high-precision result.
+    let rec_sum_ceil = rec_sum_bd.with_scale_round(0, bigdecimal::RoundingMode::Ceiling);
+    let rec_sum_floor = rec_sum_bd.with_scale_round(0, bigdecimal::RoundingMode::Floor);
+
+    // [BigDecimal] Calculate the reconstructed means, still in high precision.
+    let rec_x_upper_bd = &rec_sum_ceil / &n_items_bd;
+    let rec_x_lower_bd = &rec_sum_floor / &n_items_bd;
+
+    // --- End of BigDecimal Refactoring ---
+
+    // Convert back to f64 to interface with the existing `dustify` and `reround` logic.
+    // The numerically sensitive part of the calculation is complete.
+    let rec_x_upper = dustify(rec_x_upper_bd.to_f64().unwrap());
+    let rec_x_lower = dustify(rec_x_lower_bd.to_f64().unwrap());
 
     let conc: Vec<f64> = rec_x_upper
         .iter()
         .cloned()
         .chain(rec_x_lower.iter().cloned())
         .collect();
-    //note that this modifies in place, so we just use rec_x_upper as the input to grains_rounded
-
+    
     let grains_rounded = reround(conc, digits, rounding, threshold, symmetric);
 
+    // The final check still uses the original f64 value of the mean, which is correct.
+    let x_num: f64 = x.parse().unwrap(); 
     let bools: Vec<bool> = grains_rounded
         .clone()
         .into_iter()
-        .map(|x| is_near(x, x_num, tolerance))
+        .map(|val| is_near(val, x_num, tolerance))
         .collect();
 
     let grain_is_x: bool = bools.iter().any(|&b| b);
@@ -841,20 +849,16 @@ pub fn grim_scalar_rust(
     if !show_rec {
         Ok(GrimReturn::Bool(grain_is_x))
     } else {
-        let consistency: bool = grain_is_x;
-
         let length_2ers = ["up_or_down", "up_from_or_down_from", "ceiling_or_floor"];
 
         if length_2ers.contains(&rounding) {
             Ok(GrimReturn::List(
-                consistency,
-                rec_sum,
+                grain_is_x,
+                rec_sum_bd.to_f64().unwrap(), // Convert final sum back to f64 for return
                 rec_x_upper,
                 rec_x_lower,
                 grains_rounded[0],
                 grains_rounded[1],
-                //grains_rounded[4].clone(),
-                //grains_rounded[5].clone(),
             ))
         } else {
             Ok(GrimReturn::Bool(grain_is_x))
