@@ -32,7 +32,7 @@ pub fn is_near(num_1: f64, num_2: f64, tolerance: f64) -> bool {
 }
 
 /// rust does not have a native function that rounds binary floating point numbers to a set number
-/// of decimals. This is a hacky workaround that nevertheless seems to be the best option.
+/// of decimals. This is a hacky workaround that nevertheless seems to be the best option
 pub fn rust_round(x: f64, y: i32) -> f64 {
     (x * 10.0f64.powi(y)).round() / 10.0f64.powi(y)
 }
@@ -69,8 +69,9 @@ pub fn round_trunc(x: f64, digits: i32) -> f64 {
     let p10 = 10.0f64.powi(digits);
 
     //For symmetry between positive and negative numbers, use the absolute value:
-    let core = (x.abs() * p10).trunc() / p10; // the rust f64::trunc() function may have
-                                              // different properties than the R trunc() function, check to make sure
+    // the rust f64::trunc() function may have different properties than the R trunc() function, check to make sure
+
+    let core = (x.abs() * p10).trunc() / p10; 
     match x < 0.0 {
         true => -core,
         false => core,
@@ -147,9 +148,6 @@ pub fn round_down_from(x: Vec<f64>, digits: i32, threshold: f64, symmetric: bool
 }
 
 pub fn round_down_from_scalar(x: f64, p10: f64, threshold: f64, symmetric: bool) -> f64 {
-    //let p10 = 10.0f64.powi(digits);
-    //let threshold = threshold - f64::MIN_POSITIVE.powf(0.5);
-
     if symmetric {
         match x < 0.0 {
             true => -(x.abs() * p10 - (1.0 - (threshold / 10.0))).ceil() / p10,
@@ -210,9 +208,6 @@ pub fn reconstruct_rounded_numbers_scalar(
     }
 }
 
-/// the reround function
-/// redo so that it just takes a vec instead of a vec of vec, the R version can take arbitrarily
-/// nested vectors, but it's the same as just flattening the input into a single vector
 pub fn reround(
     x: Vec<f64>,
     digits: i32,
@@ -226,9 +221,6 @@ pub fn reround(
             reconstruct_rounded_numbers_scalar(x, digits, rounding, threshold, symmetric)
         })
         .collect()
-        // this is the root, we need to have it zip across multiple rounding options, returning a
-    // vec of vec, where the inner vector includes all the rounded numbers for a given rounding
-    // scheme, and the outer vector includes a vector for each rounding scheme
 }
 
 pub enum GrimReturn {
@@ -261,10 +253,8 @@ pub fn grim_scalar_rust(
     let show_rec: bool = bool_params[1];
     let symmetric: bool = bool_params[2];
 
-    // --- Start of BigDecimal Refactoring ---
-
-    // [BigDecimal] Parse the input string directly into a high-precision decimal.
-    // This avoids any initial f64 representation error.
+    // [BigDecimal] Parse the input string directly into a high-precision decimal
+    // This avoids any initial f64 representation error
     let mut x_bd = match BigDecimal::from_str(x) {
         Ok(val) => val,
         Err(_) => return Err(GrimScalarError::ParseFloatError),
@@ -280,27 +270,25 @@ pub fn grim_scalar_rust(
         digits += 2;
     };
 
-    // [BigDecimal] Convert other numbers to BigDecimal for the calculation.
+    // [BigDecimal] Convert other numbers to BigDecimal for the calculation
     let n_bd = BigDecimal::from_u32(n).unwrap();
     let items_bd = BigDecimal::from_u32(items).unwrap();
     let n_items_bd = &n_bd * &items_bd;
 
     // [BigDecimal] The core multiplication is now done with decimal arithmetic,
-    // preventing the amplification of binary floating-point errors.
+    // preventing the amplification of binary floating-point errors
     let rec_sum_bd = &x_bd * &n_items_bd;
 
-    // [BigDecimal] Perform ceiling and floor operations on the high-precision result.
+    // [BigDecimal] Perform ceiling and floor operations on the high-precision result
     let rec_sum_ceil = rec_sum_bd.with_scale_round(0, bigdecimal::RoundingMode::Ceiling);
     let rec_sum_floor = rec_sum_bd.with_scale_round(0, bigdecimal::RoundingMode::Floor);
 
-    // [BigDecimal] Calculate the reconstructed means, still in high precision.
+    // [BigDecimal] Calculate the reconstructed means, still in high precision
     let rec_x_upper_bd = &rec_sum_ceil / &n_items_bd;
     let rec_x_lower_bd = &rec_sum_floor / &n_items_bd;
 
-    // --- End of BigDecimal Refactoring ---
 
-    // Convert back to f64 to interface with the existing `dustify` and `reround` logic.
-    // The numerically sensitive part of the calculation is complete.
+    // Convert back to f64 to interface with the existing `dustify` and `reround` logic
     let rec_x_upper = dustify(rec_x_upper_bd.to_f64().unwrap());
     let rec_x_lower = dustify(rec_x_lower_bd.to_f64().unwrap());
 
@@ -312,7 +300,7 @@ pub fn grim_scalar_rust(
     
     let grains_rounded = reround(conc, digits, rounding, threshold, symmetric);
 
-    // The final check still uses the original f64 value of the mean, which is correct.
+    // The final check still uses the original f64 value of the mean, which is correct
     let x_num: f64 = x.parse().unwrap(); 
     let bools: Vec<bool> = grains_rounded
         .clone()
@@ -383,29 +371,27 @@ pub fn grimmer_scalar(
     let show_rec: bool = bool_params[1];
     let symmetric: bool = bool_params[2];
 
-    // Pass-through to GRIM test, which is assumed to be correct.
+    // Pass-through to GRIM test, which is assumed to be correct
     if let Ok(GrimReturn::Bool(false)) = grim_scalar_rust(x, n, bool_params.clone(), items, rounding, threshold, tolerance) {
         if show_rec { println!("{x} is GRIM inconsistent"); }
         return false;
     };
 
-    // [BigDecimal] Convert all inputs to BigDecimal for high-precision decimal arithmetic.
+    // [BigDecimal] Convert all inputs to BigDecimal for high-precision decimal arithmetic
     let x_bd = BigDecimal::from_str(x).unwrap();
     let sd_bd = BigDecimal::from_str(sd).unwrap();
     let n_bd = BigDecimal::from_u32(n).unwrap();
     let items_bd = BigDecimal::from_u32(items).unwrap();
     let n_items_bd = &n_bd * &items_bd;
 
-    // [BigDecimal] Calculate the real sum and mean using decimal math.
+    // [BigDecimal] Calculate the real sum and mean using decimal math
     let sum = &x_bd * &n_items_bd;
     let sum_real = sum.with_scale_round(0, bigdecimal::RoundingMode::HalfUp); // Round to 0 decimal places
     let x_real = &sum_real / &n_items_bd;
 
     let digits_sd = decimal_places_scalar(Some(sd), ".").unwrap();
     
-    // [BigDecimal] Calculate sd bounds using decimal math.
-    // let p10 = BigDecimal::from(10).exp(digits_sd as i64 + 1);
-    // let p10 = Pow::pow(BigDecimal::from(10), digits_sd as i64 + 1);
+    // [BigDecimal] Calculate sd bounds using decimal math
 
     let p10 = Pow::pow(10u32, digits_sd as u32 + 1);
 
@@ -413,14 +399,14 @@ pub fn grimmer_scalar(
     let sd_lower = (&sd_bd - &p10_frac).max(BigDecimal::zero());
     let sd_upper = &sd_bd + &p10_frac;
 
-    // [BigDecimal] Calculate sum of squares bounds using decimal math.
+    // [BigDecimal] Calculate sum of squares bounds using decimal math
     let n_minus_1_bd = BigDecimal::from_u32(n - 1).unwrap();
     let items_pow2_bd = items_bd.square();
 
     let sum_squares_lower = (&n_minus_1_bd * sd_lower.square() + &n_bd * x_real.square()) * &items_pow2_bd;
     let sum_squares_upper = (&n_minus_1_bd * sd_upper.square() + &n_bd * x_real.square()) * &items_pow2_bd;
 
-    // [BigDecimal] Use ceil() and floor() on BigDecimal.
+    // [BigDecimal] Use ceil() and floor() on BigDecimal
     let pass_test1 = sum_squares_lower.with_scale_round(0, bigdecimal::RoundingMode::Ceiling) <= sum_squares_upper.with_scale_round(0, bigdecimal::RoundingMode::Floor);
 
     if !pass_test1 {
@@ -660,6 +646,7 @@ pub fn sd_binary_0_n(zeros: u32, n: u32) -> Result<f64, SdBinaryError> {
 
     Ok(((f64::from(n) / f64::from(n - 1) ) * ((f64::from(zeros) * ones) / (f64::from(n) ).powi(2))).sqrt())
 }
+
 /// Returns the standard deviation of binary variables from the count of one values and the total
 ///
 /// Parameters:
@@ -688,6 +675,7 @@ pub fn sd_binary_1_n(ones: u32, n: u32) -> Result<f64, SdBinaryError> {
 
     Ok(((f64::from(n) / f64::from(n - 1) ) * ((zeros * f64::from(ones) ) / (f64::from(n) ).powi(2))).sqrt())
 }
+
 /// Returns the standard deviation of binary variables from the mean and the total
 ///
 /// Parameters:
@@ -745,25 +733,6 @@ pub fn reconstruct_sd_scalar(
         Err(e) => Err(ReconstructSdError::SdBinaryError(formula.to_string(), e)),
     }
 }
-
-
-// /// check rounding singular, necessary for the reround function
-// pub fn check_rounding_singular(
-//     rounding: Vec<&str>,
-//     bad: &str,
-//     good1: &str,
-//     good2: &str,
-// ) -> Result<(), String> {
-//     if rounding.contains(&bad) {
-//         Err(format!("If rounding has length > 1, only single rounding procedures are supported, such as {good1} and {good2}. Instead, rounding was given as {bad} plus others. You can still concatenate multiple of them; just leave out those with 'or'."))
-//     } else {
-//         Ok(())
-//     }
-// }
-
-
-
-
 
 pub enum GRIMInput {
     Str(String),

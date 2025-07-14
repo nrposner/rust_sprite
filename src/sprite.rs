@@ -26,7 +26,7 @@ pub enum ParameterError {
     Conflict(String),
 }
 
-// A struct to hold the final, validated parameters.
+// A struct to hold the final, validated parameters
 #[derive(Debug)]
 pub struct SpriteParameters {
     pub mean: f64,
@@ -37,11 +37,11 @@ pub struct SpriteParameters {
     pub m_prec: i32,
     pub sd_prec: i32,
     pub n_items: u32,
-    /// Values that can be used for the remaining, unrestricted observations.
+    /// Values that can be used for the remaining, unrestricted observations
     pub possible_values: Vec<f64>,
-    /// The initial set of responses that are fixed by restrictions.
+    /// The initial set of responses that are fixed by restrictions
     pub fixed_responses: Vec<f64>,
-    /// The number of fixed responses.
+    /// The number of fixed responses
     pub n_fixed: usize,
 }
 
@@ -303,9 +303,9 @@ pub fn adjust_mean(
 }
 
 /// Attempts to shift values within a vector to better match a target standard deviation,
-/// while keeping the mean approximately constant.
+/// while keeping the mean approximately constant
 ///
-/// This is a core part of the SPRITE algorithm's search process.
+/// This is a core part of the SPRITE algorithm's search process
 pub fn shift_values(vec: &mut [f64], params: &SpriteParameters, rng: &mut impl Rng) -> bool {
 
     // In-place SD calculation
@@ -412,7 +412,6 @@ pub fn find_possible_distribution(
             });
         }
 
-        // --- Main Loop Logic ---
         // 1. Shift values to adjust SD
         shift_values(&mut vec, params, rng);
 
@@ -469,13 +468,13 @@ pub fn find_possible_distributions(
             break;
         }
 
-        // Stop if the search seems to be stalled.
+        // Stop if the search seems to be stalled
         if consecutive_failures >= 10 {
             println!("Warning: No successful distribution found in the last 10 attempts. Exiting.");
             break;
         }
         
-        // Calculate max duplicates allowed before stopping.
+        // Calculate max duplicates allowed before stopping
         let n_found = unique_distributions.len() as f64;
         let max_duplications = if n_found > 0.0 {
             (0.00001f64.ln() / (n_found / (n_found + 1.0)).ln()).round() as u32
@@ -518,7 +517,7 @@ pub fn find_possible_distributions(
             }
 
             Err(e) => {
-                // This indicates a fatal error in the setup, like mean adjustment failing.
+                // This indicates a fatal error in the setup, like mean adjustment failing
                 eprintln!("Fatal error during distribution search: {e}");
                 break;
             }
