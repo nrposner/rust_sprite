@@ -334,8 +334,8 @@ pub fn shift_values(vec: &mut [f64], params: &SpriteParameters, rng: &mut impl R
 
         if let (Some(&val1_new), Some(&val2_new)) = (val1_new_opt, val2_new_opt) {
             if is_near(val1_new - val1, val2 - val2_new, DUST) {
-                let sd_before = std_dev(&[val1, val2]).unwrap_or(0.0);
-                let sd_after = std_dev(&[val1_new, val2_new]).unwrap_or(0.0);
+                let sd_before = &[val1, val2].std_dev();
+                let sd_after = &[val1_new, val2_new].std_dev();
                 
                 let is_pointless = if increase_sd { sd_after <= sd_before } else { sd_after >= sd_before };
 
@@ -413,8 +413,8 @@ pub fn find_possible_distribution(
         shift_values(&mut vec, params, rng);
 
         // 2. Check for and correct mean drift
-        let current_mean = mean(&[vec.as_slice(), params.fixed_responses.as_slice()].concat());
-        if !is_near(rust_round(current_mean, params.m_prec), params.mean, DUST) {
+        let current_mean = &[vec.as_slice(), params.fixed_responses.as_slice()].concat().mean();
+        if !is_near(rust_round(*current_mean, params.m_prec), params.mean, DUST) {
             // The mean has drifted. Pull it back.
             adjust_mean(
                 &mut vec, 
@@ -431,8 +431,8 @@ pub fn find_possible_distribution(
     // If loop finishes, we have failed to find a solution.
     let mut final_vec = vec;
     final_vec.extend_from_slice(&params.fixed_responses);
-    let final_sd = std_dev(&final_vec).unwrap_or(0.0);
-    let vec_mean = mean(&final_vec);
+    let final_sd = final_vec.clone().std_dev();
+    let vec_mean = final_vec.clone().mean();
 
     Ok(DistributionResult {
         outcome: Outcome::Failure,
@@ -530,91 +530,6 @@ pub fn find_possible_distributions(
     }
 
     results
-}
-
-
-
-
-
-/// Calculates the mean (average) of a slice of f64 values.
-/// Returns 0.0 if the slice is empty.
-pub fn mean(data: &[f64]) -> f64 {
-
-    let sum: f64 = data.iter().sum();
-    if data.is_empty() {
-        0.0
-    } else {
-        sum / (data.len() as f64)
-    }
-}
-
-/// Calculates the sample standard deviation of a slice of f64 values.
-/// Returns `None` if the slice has fewer than two elements, as SD is not defined.
-pub fn std_dev(data: &[f64]) -> Option<f64> {
-
-    let n = data.len();
-    if n < 2 {
-        return None;
-    }
-
-    let data_mean = mean(data);
-    let variance = data.iter().map(|value| {
-        let diff = value - data_mean;
-        diff * diff
-    }).sum::<f64>() / (n - 1) as f64; // Use n-1 for sample standard deviation
-
-    Some(variance.sqrt())
-}
-
-/// Calculates the difference between adjacent elements in a slice.
-/// `diff(c(a, b, c))` in R is equivalent to `c(b-a, c-b)`.
-pub fn diff(data: &[f64]) -> Vec<f64> {
-
-    if data.len() < 2 {
-        return Vec::new();
-    }
-    // `windows(2)` creates an iterator over overlapping sub-slices of length 2.
-    data.windows(2).map(|w| w[1] - w[0]).collect()
-}
-
-/// A struct to hold the results of a run-length encoding.
-#[derive(Debug, PartialEq)]
-pub struct Rle<T> {
-    pub values: Vec<T>,
-    pub lengths: Vec<usize>,
-}
-
-/// Performs run-length encoding on a slice.
-/// It identifies consecutive runs of identical values and returns a struct
-/// containing the values and the length of each run.
-pub fn rle<T: PartialEq + Copy>(data: &[T]) -> Option<Rle<T>> {
-
-    if data.is_empty() {
-        return None;
-    }
-
-    let mut values = Vec::new();
-    let mut lengths = Vec::new();
-
-    let mut current_val = data[0];
-    let mut current_len = 1;
-
-    for &item in &data[1..] {
-        if item == current_val {
-            current_len += 1;
-        } else {
-            values.push(current_val);
-            lengths.push(current_len);
-            current_val = item;
-            current_len = 1;
-        }
-    }
-
-    // Push the last run
-    values.push(current_val);
-    lengths.push(current_len);
-
-    Some(Rle { values, lengths })
 }
 
 
